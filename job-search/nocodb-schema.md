@@ -12,6 +12,6 @@ Status values: New, To contact, Needs contact, Queued, Scheduled, Sent, Replied,
 
 ## Base: LinkedIn Applications (Claude)
 
-**Applications**: Company, Role, Location, Status (Sent / Needs Firas / Skipped / Interview / Rejected / Offer), Channel, Resume (ops / insurance / docs / cx / devtools / LinkedIn stored), Salary asked, Contact, Notes, Applied on, Job link.
+**Applications**: Company, Role, Location, Status (Sent / Needs Firas / Skipped / Interview / Rejected / Offer), Channel, Resume (ops / insurance / docs / cx / devtools / LinkedIn stored), Salary asked, Contact, Notes, Applied on, Job link, Website (company site, so the lead finder never cold-emails a company already applied to).
 
 **Connections**: Name, Title, Company, Status (Pending / Accepted / Ignored), Why, Sent on, Profile.
