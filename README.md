@@ -29,25 +29,28 @@ Everything is tracked in NocoDB (self-hosted Airtable alternative) on the same s
 
 ## Architecture
 
+Two halves. The server half runs by itself, every day, with nobody logged in. The browser half (applying to posted jobs on LinkedIn) runs only when I open a Claude Code session and ask for it.
+
 ```mermaid
 flowchart LR
-  subgraph Server["Home server (Debian, Docker)"]
-    N8N[n8n]
+  subgraph AUTO["Runs by itself on the home server, 24/7"]
+    direction TB
+    LF["Lead finder<br/>daily 06:30"] --> DR["Drafter<br/>weekdays 07:40"] --> SE["Sender<br/>every 10 min, weekdays"]
+    RW["Reply and bounce watcher<br/>on new mail"]
+    MS["Mail sorter<br/>cron, every 10 min"]
     DB[(NocoDB)]
-    MS[mail sorter<br/>cron, Python]
-    HP[homepage]
+    LF & DR & SE & RW --> DB
   end
-  LF[Lead finder] --> DB
-  DR[Drafter] --> DB
-  SE[Sender] -->|Gmail SMTP| OUT((companies))
-  RW[Reply watcher] -->|IMAP| DB
-  N8N --- LF & DR & SE & RW
-  MS -->|classify| N8N
+  subgraph ASK["Runs when I ask"]
+    CL["Claude Code + Chrome<br/>applies on LinkedIn,<br/>sends connection requests"]
+  end
+  CL --> DB
+  DB --> DASH["Dashboard"]
+  SE -->|Gmail| OUT((companies))
   MS -->|labels, archive| GM[(Gmail)]
-  CL[Claude Code<br/>in Chrome] -->|applications, connections| DB
-  DB --> DASH[Dashboard]
-  DASH --> HP
 ```
+
+The lead finder checks both the outreach table and the applications table before adding a company, so nobody gets an application and a cold email.
 
 Access: the dashboard and database are reachable only over Tailscale. Requests that come through the public Cloudflare tunnel are refused by the workflow itself.
 

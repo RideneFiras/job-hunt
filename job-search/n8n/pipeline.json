@@ -197,7 +197,7 @@
    ],
    "parameters": {
     "mode": "runOnceForAllItems",
-    "jsCode": "let found = [];\ntry { const c = $('Pick fitting startups (Claude Haiku)').first().json.choices[0].message.content; found = JSON.parse(c.replace(/^[^{]*/, '').replace(/[^}]*$/, '')).companies || []; } catch (e) { throw new Error('Could not read the model output: ' + e.message); }\nconst known = $input.all().flatMap(i => i.json.list || []);\nconst norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');\nconst hostOf = u => { const m = String(u || '').trim().match(/^https?:\\/\\/([^\\/?#:]+)/i); return m ? m[1].toLowerCase().replace(/^www\\./, '') : ''; };\nconst knownDom = new Set(known.map(k => String(k.Domain || '').toLowerCase()).filter(Boolean));\nconst knownName = new Set(known.map(k => norm(k.Name)));\nconst out = [];\nconst used = new Set();\nfor (const c of found) {\n  if (!c || !c.website || (c.fit_score || 0) < 5 || c.english_ok === false) continue;\n  const host = hostOf(c.website);\n  if (!host || !host.includes('.')) continue;\n  if (knownDom.has(host) || knownName.has(norm(c.name)) || used.has(host)) continue;\n  used.add(host);\n  const base = 'https://' + host;\n  for (const p of ['', '/contact', '/careers', '/jobs', '/about', '/impressum', '/imprint', '/legal-notice', '/jobs/open-application', '/careers/open-application']) out.push({ json: { host, url: base + p, lead: c } });\n  if (used.size >= 12) break;\n}\nreturn out;"
+    "jsCode": "let found = [];\ntry { const c = $('Pick fitting startups (Claude Haiku)').first().json.choices[0].message.content; found = JSON.parse(c.replace(/^[^{]*/, '').replace(/[^}]*$/, '')).companies || []; } catch (e) { throw new Error('Could not read the model output: ' + e.message); }\nconst known = $('Get known companies').all().flatMap(i => i.json.list || []);\n// Companies already applied to from the browser (LinkedIn Applications base): never cold-email them too\nconst applied = $('Get applied companies (LinkedIn)').all().flatMap(i => i.json.list || []).map(r => String(r.Company || ''));\nconst norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');\nconst hostOf = u => { const m = String(u || '').trim().match(/^https?:\\/\\/([^\\/?#:]+)/i); return m ? m[1].toLowerCase().replace(/^www\\./, '') : ''; };\nconst knownDom = new Set(known.map(k => String(k.Domain || '').toLowerCase()).filter(Boolean));\nconst knownName = new Set(known.map(k => norm(k.Name)));\nconst cut = s => String(s || '').split(/[|(,]/)[0].trim();\nconst firstWord = s => norm(cut(s).split(/\\s+/)[0]);\nconst appliedName = new Set(applied.map(a => norm(cut(a))).filter(Boolean));\nconst appliedFirst = new Set(applied.map(firstWord).filter(w => w.length >= 5));\nconst out = [];\nconst used = new Set();\nfor (const c of found) {\n  if (!c || !c.website || (c.fit_score || 0) < 5 || c.english_ok === false) continue;\n  const host = hostOf(c.website);\n  if (!host || !host.includes('.')) continue;\n  if (knownDom.has(host) || knownName.has(norm(c.name)) || used.has(host)) continue;\n  if (appliedName.has(norm(cut(c.name))) || appliedFirst.has(firstWord(c.name))) continue;\n  used.add(host);\n  const base = 'https://' + host;\n  for (const p of ['', '/contact', '/careers', '/jobs', '/about', '/impressum', '/imprint', '/legal-notice', '/jobs/open-application', '/careers/open-application']) out.push({ json: { host, url: base + p, lead: c } });\n  if (used.size >= 12) break;\n}\nreturn out;"
    }
   },
   {
@@ -1252,6 +1252,63 @@
      }
     }
    }
+  },
+  {
+   "id": "eb96f06c-00bc-4e4e-8526-f68a9acac22d",
+   "name": "Get applied companies (LinkedIn)",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1272,
+    290
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/m8ckczoronyz8dd/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendQuery": true,
+    "queryParameters": {
+     "parameters": [
+      {
+       "name": "limit",
+       "value": "1000"
+      },
+      {
+       "name": "fields",
+       "value": "Id,Company"
+      }
+     ]
+    },
+    "options": {
+     "pagination": {
+      "pagination": {
+       "paginationMode": "updateAParameterInEachRequest",
+       "parameters": {
+        "parameters": [
+         {
+          "type": "qs",
+          "name": "offset",
+          "value": "={{ $pageCount * 1000 }}"
+         }
+        ]
+       },
+       "paginationCompleteWhen": "other",
+       "completeExpression": "={{ $response.body.pageInfo.isLastPage }}",
+       "limitPagesFetched": true,
+       "maxRequests": 20
+      }
+     }
+    }
+   },
+   "executeOnce": true,
+   "retryOnFail": true,
+   "maxTries": 3,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
   }
  ],
  "connections": {
@@ -1314,7 +1371,7 @@
    "main": [
     [
      {
-      "node": "Keep new, fitting leads",
+      "node": "Get applied companies (LinkedIn)",
       "type": "main",
       "index": 0
      }
@@ -1669,6 +1726,17 @@
     [
      {
       "node": "Assemble, style-check, schedule",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Get applied companies (LinkedIn)": {
+   "main": [
+    [
+     {
+      "node": "Keep new, fitting leads",
       "type": "main",
       "index": 0
      }
