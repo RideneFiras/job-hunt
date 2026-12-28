@@ -1,0 +1,101 @@
+# job-hunt
+
+My own job search, run as a small automation system on a home server.
+
+I'm Firas Ridene, an AI engineer from Tunis looking for a role in Europe. Applying by hand took me a full day for about 16 applications, so I did what I do with every repetitive process: mapped it, then automated the parts that don't need me. This repo is that system. It is personalized to me (my rules, my pipeline, my server), not a template, but every piece is readable and reusable.
+
+Portfolio: [firasridene.tech](https://firasridene.tech) · GitHub: [RideneFiras](https://github.com/RideneFiras)
+
+![Dashboard overview](docs/img/dashboard-overview.png)
+
+## What it does
+
+| Part | What it does | Runs on |
+|---|---|---|
+| **Lead finder** | Every morning, finds recently funded small companies, scores the fit (1 to 10), finds a verified contact address | n8n + LLM via OpenRouter |
+| **Drafter** | Writes a personal cold email per company, runs a style check (no buzzwords, no em dashes, no names it should not use), picks one of 5 resume variants | n8n + Claude |
+| **Sender** | Sends at most one email every 10 minutes on weekdays, with a daily cap that grows each week, one contact per domain, and logs every send | n8n + Gmail SMTP |
+| **Reply watcher** | Matches replies and bounces to the right company and updates its status | n8n + Gmail IMAP |
+| **Mail sorter** | Labels every job email in Gmail (interview, action needed, rejected, confirmation) and archives only what is safe to archive | Python cron + n8n webhook |
+| **Applications** | Claude applies to posted jobs in my browser one listing at a time, reads the description first, skips hard blockers, logs everything | Claude Code + Chrome |
+| **Dashboard** | One page for the whole search: what went out, what came back, what needs me, day by day | n8n webhook + Tabler + ApexCharts |
+| **Alerts** | Any failed workflow run is logged and emailed to me | n8n error workflow |
+
+Everything is tracked in NocoDB (self-hosted Airtable alternative) on the same server.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Server["Home server (Debian, Docker)"]
+    N8N[n8n]
+    DB[(NocoDB)]
+    MS[mail sorter<br/>cron, Python]
+    HP[homepage]
+  end
+  LF[Lead finder] --> DB
+  DR[Drafter] --> DB
+  SE[Sender] -->|Gmail SMTP| OUT((companies))
+  RW[Reply watcher] -->|IMAP| DB
+  N8N --- LF & DR & SE & RW
+  MS -->|classify| N8N
+  MS -->|labels, archive| GM[(Gmail)]
+  CL[Claude Code<br/>in Chrome] -->|applications, connections| DB
+  DB --> DASH[Dashboard]
+  DASH --> HP
+```
+
+Access: the dashboard and database are reachable only over Tailscale. Requests that come through the public Cloudflare tunnel are refused by the workflow itself.
+
+## Screenshots
+
+Company names, people and email subjects are blurred (the dashboard has a `?blur=1` mode for this).
+
+**Day view.** Click any day to see exactly what happened: applications, answers, connection requests, emails, failed runs.
+![Day view](docs/img/dashboard-day.png)
+
+**LinkedIn tab.** Every listing read, why it was skipped, where applications went.
+![LinkedIn](docs/img/dashboard-linkedin.png)
+
+**Inbox tab.** What the mail sorter did with each job email.
+![Inbox](docs/img/dashboard-inbox.png)
+
+**The n8n pipeline** (one canvas, one lane per flow). Here, the drafter and sender lanes:
+![n8n drafter and sender](docs/img/n8n-drafter-sender.png)
+
+**Server homepage.** A single card with the four numbers that matter.
+![Server homepage](docs/img/server-homepage.png)
+
+## Design decisions
+
+- **Being wrong is expensive in one direction.** A misfiled interview invitation costs far more than a cluttered inbox. The mail sorter archives an email only when all four hold: the category is safe (confirmation, rejection), the model is at least 90% confident, no interview wording survives after removing conditional sentences ("we will contact you if your profile matches"), and the sender is an automated system. Everything else stays in the inbox.
+- **Deliverability over volume.** Free Gmail, a daily cap that ramps 5, 8, 12, 15, a 6 minute gap, one email per domain, verified addresses only.
+- **Never invent.** Application answers come from a fixed answer sheet. Anything not on it is held and reported, never guessed.
+- **Human in the loop where it matters.** Applications go out on their own; messages to people and anything ambiguous wait for my OK.
+- **Boring, proven UI.** The dashboard is a single HTML file on Tabler, ApexCharts and Tabler Icons from a CDN. No build step.
+
+## Repo layout
+
+```
+job-search/
+  dashboard/index.html      the dashboard (served by n8n from /files)
+  mail-sorter/              Gmail sorter (Python, stdlib only) and its config template
+  n8n/                      exported workflows: pipeline, mail sorter classifier, dashboard, alerts
+  nocodb-schema.md          tables and fields
+docs/
+  rules.md                  how the automation is allowed to behave
+  setup.md                  how to bring it up on a new machine
+  img/                      screenshots
+CLAUDE.md                   instructions for Claude Code sessions in this repo
+private/                    personal layer, only in the private repo
+```
+
+This public repo is a showcase of the work. The full version, with my personal context (application answers, writing voice, Claude's memory of how I work, current state of the search, browser helper scripts), lives in a private repository. This copy is generated from it with everything personal removed.
+
+## Stack
+
+n8n · NocoDB · Python · Claude (Sonnet, Haiku) via OpenRouter · GPT-4.1 mini for classification · Gmail SMTP/IMAP · Docker · Tailscale · Cloudflare Tunnel · Tabler · ApexCharts · Claude Code with Chrome
+
+## License
+
+MIT for the code. The screenshots show my own data and are not licensed for reuse.

@@ -1,0 +1,1687 @@
+{
+ "name": "Job Search · Pipeline",
+ "nodes": [
+  {
+   "id": "538001d4-455d-44d8-9d5a-db977e40ac70",
+   "name": "Note 1 · Lead finder (daily 06:30)",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    -40,
+    0
+   ],
+   "parameters": {
+    "content": "## 1 · Lead finder (daily 06:30)\nReads European funding news, Claude Haiku picks startups that fit, finds a published email on each company's own site, adds new leads to NocoDB Companies. Skips any company already in NocoDB.",
+    "width": 2376,
+    "height": 300,
+    "color": 4
+   }
+  },
+  {
+   "id": "86ce3872-9922-492b-baef-ad848c09cc66",
+   "name": "Every day 06:30",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.4,
+   "position": [
+    40,
+    120
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "cronExpression",
+       "expression": "0 30 6 * * *"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "0b3b9a7f-7b53-417f-b26d-8ebe78ba4fdb",
+   "name": "Funding news feeds",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    264,
+    120
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "\nreturn [\n  'https://www.eu-startups.com/feed/',\n  'https://tech.eu/feed/',\n  'https://siliconcanals.com/feed/',\n  'https://www.uktech.news/feed',\n  'https://sifted.eu/feed',\n  'https://www.finsmes.com/feed'\n].map(url => ({ json: { url } }));\n"
+   }
+  },
+  {
+   "id": "71187470-dc25-40ac-9ba0-1b826a1f0435",
+   "name": "Fetch feed",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    488,
+    120
+   ],
+   "parameters": {
+    "url": "={{ $json.url }}",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "User-Agent",
+       "value": "Mozilla/5.0 (job-search-bot; personal use)"
+      }
+     ]
+    },
+    "options": {
+     "timeout": 20000,
+     "response": {
+      "response": {
+       "responseFormat": "text",
+       "neverError": true
+      }
+     }
+    }
+   },
+   "onError": "continueRegularOutput"
+  },
+  {
+   "id": "f8e287c7-924c-49cf-813b-c7e46d37ec59",
+   "name": "Parse funding articles",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    712,
+    120
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "const NOW = Date.now();\nconst strip = s => String(s || '').replace(/<!\\[CDATA\\[|\\]\\]>/g, '').replace(/<[^>]+>/g, ' ').replace(/&#8217;|&rsquo;/g, \"'\").replace(/&amp;/g, '&').replace(/&#\\d+;|&[a-z]+;/g, ' ').replace(/\\s+/g, ' ').trim();\nconst SKIP_HOSTS = /(eu-startups|tech\\.eu|siliconcanals|uktech|sifted|finsmes|twitter|x\\.com|linkedin|facebook|instagram|youtube|crunchbase|dealroom|techcrunch|google|apple\\.com|wikipedia|medium|substack|bit\\.ly|govern|europa\\.eu|bloomberg|reuters|ft\\.com|forbes|businesswire|prnewswire|elreferente|trendingtopics|chatgpt)/i;\nconst FUNDING = /(rais|secur|bag|land|clos|funding|seed|series [ab]|pre-seed|investment|backs|million|\\u20ac|\\u00a3|\\$)/i;\nconst LOOKBACK_HOURS = 72;\nconst seen = new Set();\nconst arts = [];\nfor (const it of $input.all()) {\n  const xml = String(it.json.data || '');\n  const items = xml.split(/<item[ >]/).slice(1);\n  for (const raw of items) {\n    const title = strip((raw.match(/<title>([\\s\\S]*?)<\\/title>/) || [])[1]);\n    const link = strip((raw.match(/<link>([\\s\\S]*?)<\\/link>/) || [])[1]);\n    const date = new Date(strip((raw.match(/<pubDate>([\\s\\S]*?)<\\/pubDate>/) || [])[1]));\n    if (!title || !link || seen.has(link)) continue;\n    if (isNaN(date) || NOW - date.getTime() > LOOKBACK_HOURS * 3600e3) continue;\n    if (!FUNDING.test(title)) continue;\n    seen.add(link);\n    const content = (raw.match(/<content:encoded>([\\s\\S]*?)<\\/content:encoded>/) || raw.match(/<description>([\\s\\S]*?)<\\/description>/) || [])[1] || '';\n    const links = [...new Set([...content.matchAll(/href=[\"'](https?:\\/\\/[^\"'#?]+)/g)].map(m => m[1]).filter(u => !SKIP_HOSTS.test(u)))].slice(0, 12);\n    arts.push({ title, link, text: strip(content).slice(0, 900), links });\n  }\n}\nif (!arts.length) return [];\nreturn [{ json: { articles: arts.slice(0, 40) } }];"
+   }
+  },
+  {
+   "id": "f0d0508f-be47-4dfa-82a7-be0c7f30f056",
+   "name": "Pick fitting startups (Claude Haiku)",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    936,
+    120
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "openRouterApi",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({\n    model: 'anthropic/claude-haiku-5.5',\n    temperature: 0.1,\n    max_tokens: 4000,\n    response_format: { type: 'json_object' },\n    messages: [\n      { role: 'system', content: \"You screen startup funding news for a job seeker: Firas Ridene, an AI engineer in Tunis open to relocating anywhere in Europe. He builds AI automation (n8n, AI agents, LLM apps), internal tools and full-stack products for non-technical teams (ops, sales, marketing, finance, insurance, customer support).\\n\\nFor each article, decide if it announces a European startup (EU, UK, Switzerland, Norway, Iceland) raising pre-seed, seed, Series A or Series B money. Ignore funds, big corporates, acquisitions, roundups that are not about a single raise, and companies outside Europe.\\nFor each qualifying startup return an object: {name, website, country, city, stage, amount, what (one plain sentence), open_roles (only if the article mentions hiring), english_ok (false only if the article suggests a local-language-only team or product), fit_score (0-10), fit_reason (one short sentence), variant, article_url}.\\nwebsite: must be the company's own site taken from the article's links list. If none of the links is clearly the company's site, use an empty string. Never guess a domain.\\nfit_score guide: 8-10 B2B software where AI agents or workflow automation are the product (back office, ops, finance, insurance, legal, HR, customer support, sales tooling, developer/agent tooling). 6-7 other B2B SaaS or AI products where an AI/full-stack engineer is clearly useful. 3-5 consumer apps, marketplaces, fintech without automation angle. 0-2 hardware, biotech, medtech devices, deep physics, quantum, energy hardware, space, crypto trading, defence, gambling.\\nvariant: ops (workflow/back-office/HR/sales automation), insurance (insurtech), docs (fintech, legal, documents, data), cx (customer support, conversational AI), devtools (developer tools, agent infrastructure, AI platforms).\\nReturn JSON only: {\\\"companies\\\": [...]}. Return an empty list when nothing qualifies.\" },\n      { role: 'user', content: JSON.stringify($json.articles) }\n    ]\n  }) }}",
+    "options": {
+     "timeout": 120000
+    }
+   },
+   "credentials": {
+    "openRouterApi": {
+     "id": "1bvO5N5zT4UsIYDZ",
+     "name": "OpenRouter account"
+    }
+   },
+   "retryOnFail": true,
+   "maxTries": 3,
+   "waitBetweenTries": 5000
+  },
+  {
+   "id": "4812b160-b996-427a-8c5c-b3008364cfb6",
+   "name": "Get known companies",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1160,
+    120
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/mhrm6y2bqvv2thq/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendQuery": true,
+    "queryParameters": {
+     "parameters": [
+      {
+       "name": "limit",
+       "value": "1000"
+      },
+      {
+       "name": "fields",
+       "value": "Id,Name,Domain"
+      }
+     ]
+    },
+    "options": {
+     "pagination": {
+      "pagination": {
+       "paginationMode": "updateAParameterInEachRequest",
+       "parameters": {
+        "parameters": [
+         {
+          "type": "qs",
+          "name": "offset",
+          "value": "={{ $pageCount * 1000 }}"
+         }
+        ]
+       },
+       "paginationCompleteWhen": "other",
+       "completeExpression": "={{ $response.body.pageInfo.isLastPage }}",
+       "limitPagesFetched": true,
+       "maxRequests": 20
+      }
+     }
+    }
+   },
+   "executeOnce": true,
+   "retryOnFail": true,
+   "maxTries": 3,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "2b874ca5-0b3e-449a-84a3-b335fad31cd4",
+   "name": "Keep new, fitting leads",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1384,
+    120
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "let found = [];\ntry { const c = $('Pick fitting startups (Claude Haiku)').first().json.choices[0].message.content; found = JSON.parse(c.replace(/^[^{]*/, '').replace(/[^}]*$/, '')).companies || []; } catch (e) { throw new Error('Could not read the model output: ' + e.message); }\nconst known = $input.all().flatMap(i => i.json.list || []);\nconst norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');\nconst hostOf = u => { const m = String(u || '').trim().match(/^https?:\\/\\/([^\\/?#:]+)/i); return m ? m[1].toLowerCase().replace(/^www\\./, '') : ''; };\nconst knownDom = new Set(known.map(k => String(k.Domain || '').toLowerCase()).filter(Boolean));\nconst knownName = new Set(known.map(k => norm(k.Name)));\nconst out = [];\nconst used = new Set();\nfor (const c of found) {\n  if (!c || !c.website || (c.fit_score || 0) < 5 || c.english_ok === false) continue;\n  const host = hostOf(c.website);\n  if (!host || !host.includes('.')) continue;\n  if (knownDom.has(host) || knownName.has(norm(c.name)) || used.has(host)) continue;\n  used.add(host);\n  const base = 'https://' + host;\n  for (const p of ['', '/contact', '/careers', '/jobs', '/about', '/impressum', '/imprint', '/legal-notice', '/jobs/open-application', '/careers/open-application']) out.push({ json: { host, url: base + p, lead: c } });\n  if (used.size >= 12) break;\n}\nreturn out;"
+   }
+  },
+  {
+   "id": "76d939d1-fa45-4a74-a3e6-0858d45a51a3",
+   "name": "Fetch company pages",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1608,
+    120
+   ],
+   "parameters": {
+    "url": "={{ $json.url }}",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "User-Agent",
+       "value": "Mozilla/5.0 (compatible; personal job search)"
+      }
+     ]
+    },
+    "options": {
+     "timeout": 10000,
+     "batching": {
+      "batch": {
+       "batchSize": 4,
+       "batchInterval": 700
+      }
+     },
+     "response": {
+      "response": {
+       "responseFormat": "text",
+       "neverError": true
+      }
+     }
+    }
+   },
+   "onError": "continueRegularOutput"
+  },
+  {
+   "id": "6a502fee-4861-4527-8f40-61e01a19475f",
+   "name": "Find published emails",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1832,
+    120
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "\nconst pages = $('Keep new, fitting leads').all().map(i => i.json);\nconst res = $input.all();\nconst BAD = /^(privacy|dpo|gdpr|data|dataprotection|datenschutz|legal|support|help|noreply|no-reply|donotreply|press|media|pr|abuse|security|billing|invoice|invoices|accounts|accounting|finance|sales|partners|partner|investors|ir|marketing|newsletter|webmaster|admin|postmaster|example|name|email|your|you)@/;\nconst JOBS = /^(jobs|careers|career|hiring|recruiting|recruitment|talent|join|joinus|apply|people|hr|work|team)@/;\nconst GENERIC = /^(hello|hi|hey|contact|info|office|mail|general|inquiries|enquiries|welcome)@/;\nconst decodeCf = h => { const k = parseInt(h.substr(0, 2), 16); let s = ''; for (let i = 2; i < h.length; i += 2) s += String.fromCharCode(parseInt(h.substr(i, 2), 16) ^ k); return s; };\nconst byHost = {};\npages.forEach((p, i) => {\n  const html = String((res[i] && res[i].json && res[i].json.data) || '');\n  const g = byHost[p.host] = byHost[p.host] || { lead: p.lead, host: p.host, emails: {} };\n  const list = [...html.matchAll(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g)].map(m => m[0])\n    .concat([...html.matchAll(/data-cfemail=\"([0-9a-f]+)\"/g)].map(m => decodeCf(m[1])));\n  for (let e of list) {\n    e = e.toLowerCase().replace(/^mailto:/, '');\n    const dom = e.split('@')[1] || '';\n    const root = p.host.split('.').slice(-2).join('.');\n    if (!dom.endsWith(root) || BAD.test(e) || /\\.(png|jpg|jpeg|gif|svg|webp)$/.test(e)) continue;\n    if (!g.emails[e]) g.emails[e] = p.url;\n  }\n});\nconst rows = Object.values(byHost).map(g => {\n  const ranked = Object.keys(g.emails).sort((a, b) => {\n    const r = e => JOBS.test(e) ? 0 : GENERIC.test(e) ? 2 : 1;\n    return r(a) - r(b);\n  });\n  const best = ranked[0] || null;\n  const c = g.lead;\n  return {\n    Name: c.name, Website: 'https://' + g.host, Domain: g.host, Location: [c.city, c.country].filter(Boolean).join(', ') || null,\n    Funding: [c.stage, c.amount].filter(Boolean).join(' · ') || null, 'What they do': c.what || null, Tier: c.fit_score >= 8 ? 'A' : 'B',\n    Status: best ? 'To contact' : 'Needs contact', Channel: best ? 'Email' : 'LinkedIn',\n    Email: best, 'Email source': best ? g.emails[best] : null, 'Open roles': c.open_roles || null,\n    'Found via': 'Funding news feed (n8n lead finder)', 'Source URL': c.article_url || null,\n    'Fit score': c.fit_score, 'Fit reason': c.fit_reason || null, 'Resume variant': c.variant || null, 'Added by': 'n8n lead finder',\n    'Next step': best ? 'Drafter will write and queue the email' : 'No email published on the site. Try LinkedIn or a careers form.',\n    Notes: ranked.length > 1 ? 'Other published addresses: ' + ranked.slice(1, 4).join(', ') : null\n  };\n});\nif (!rows.length) return [];\nreturn [{ json: { rows } }];\n"
+   }
+  },
+  {
+   "id": "8aa0090f-865f-4dc8-8978-46b3f797bc90",
+   "name": "Add leads to NocoDB",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    2056,
+    120
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "http://nocodb:8080/api/v2/tables/mhrm6y2bqvv2thq/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.rows) }}"
+   },
+   "retryOnFail": true,
+   "maxTries": 3,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "8391648b-8eb5-4174-b5a0-c2869dcd4afc",
+   "name": "Note 2 · Drafter (weekdays 07:40)",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    -40,
+    380
+   ],
+   "parameters": {
+    "content": "## 2 · Drafter (weekdays 07:40)\nPicks today's companies (warm-up cap), writes the personal lines with Claude Haiku, style-checks them, queues emails in NocoDB Outreach. Also queues one follow-up after 6 working days and marks No reply.",
+    "width": 1928,
+    "height": 492,
+    "color": 5
+   }
+  },
+  {
+   "id": "43989f11-cf10-441b-b83e-ce7c02157786",
+   "name": "Weekdays 07:40",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.4,
+   "position": [
+    40,
+    596
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "cronExpression",
+       "expression": "0 40 7 * * 1-5"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "3f6dba2b-2bf9-490c-a113-a33b57174529",
+   "name": "Get candidate companies",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    264,
+    596
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/mhrm6y2bqvv2thq/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendQuery": true,
+    "queryParameters": {
+     "parameters": [
+      {
+       "name": "limit",
+       "value": "1000"
+      },
+      {
+       "name": "where",
+       "value": "(Status,in,To contact,Sent)"
+      },
+      {
+       "name": "fields",
+       "value": "Id,Name,Domain,Website,Email,Status,What they do,Open roles,Location,Funding,Fit score,Fit reason,Resume variant,Follow-up due,Contact,Tier"
+      }
+     ]
+    }
+   },
+   "retryOnFail": true,
+   "maxTries": 3,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "b6e24a59-b1e4-44c6-b091-ad25fcf16a98",
+   "name": "Drafter: get outreach log",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    488,
+    596
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/m09vuywqnrifyxd/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendQuery": true,
+    "queryParameters": {
+     "parameters": [
+      {
+       "name": "limit",
+       "value": "1000"
+      },
+      {
+       "name": "fields",
+       "value": "Id,To,Subject,Status,Type,Scheduled for,Sent at,Company Id,Company name"
+      }
+     ]
+    }
+   },
+   "executeOnce": true,
+   "retryOnFail": true,
+   "maxTries": 3,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "646af89a-8af2-49d3-a449-c85bfc8143f8",
+   "name": "Plan today",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    712,
+    596
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "\nconst NOW = new Date();\nconst comps = $('Get candidate companies').first().json.list || [];\nconst outs = $('Drafter: get outreach log').first().json.list || [];\nconst START = new Date('2027-01-04T00:00:00+01:00');\nconst week = Math.max(0, Math.floor((NOW - START) / (7 * 864e5)));\nconst CAP = [5, 8, 12, 15][Math.min(week, 3)];\nconst tunisDay = d => new Date(new Date(d).getTime() + 3600e3).toISOString().slice(0, 10);\nconst today = tunisDay(NOW);\nconst usedToday = outs.filter(o => o.Status === 'Queued' || (o.Status === 'Sent' && o['Sent at'] && tunisDay(o['Sent at']) === today) || (o.Status === 'Scheduled' && o['Scheduled for'] && tunisDay(o['Scheduled for']) === today)).length;\nlet remaining = Math.max(0, CAP - usedToday);\nconst items = [];\nconst domOf = e => ((e || '').split('@')[1] || '').toLowerCase();\nconst contactedDomains = new Set(outs.filter(o => o.Type === 'First email' && o.Status !== 'Failed').map(o => domOf(o.To)));\nconst contactedIds = new Set(outs.filter(o => o.Status !== 'Failed').map(o => o['Company Id']));\n\n// Follow-ups first: one per company, 6 working days after the first email, only if no reply\nfor (const c of comps.filter(c => c.Status === 'Sent' && c['Follow-up due'] && c['Follow-up due'] <= today)) {\n  if (remaining <= 0) break;\n  const mine = outs.filter(o => o['Company Id'] === c.Id);\n  if (mine.some(o => o.Type === 'Follow-up' || o.Status === 'Replied')) continue;\n  const first = mine.filter(o => o.Type === 'First email' && o.Status === 'Sent').sort((a, b) => new Date(b['Sent at']) - new Date(a['Sent at']))[0];\n  if (!first) continue;\n  const greet = /^hi /i.test(first.Subject || '') ? '' : '';\n  items.push({ json: { kind: 'followup', company: c, first } });\n  remaining--;\n}\n// Companies with no reply 14+ days after a follow-up become No reply\nfor (const c of comps.filter(c => c.Status === 'Sent')) {\n  const fu = outs.find(o => o['Company Id'] === c.Id && o.Type === 'Follow-up' && o.Status === 'Sent');\n  if (fu && NOW - new Date(fu['Sent at']) > 14 * 864e5) items.push({ json: { kind: 'noreply', company: c } });\n}\n// New first emails, best fit first, never a company or domain already contacted\nconst fresh = comps.filter(c => c.Status === 'To contact' && c.Email && c.Email.includes('@')\n  && !contactedIds.has(c.Id) && !contactedDomains.has(domOf(c.Email)) && !contactedDomains.has((c.Domain || '').toLowerCase()))\n  .sort((a, b) => (b['Fit score'] || 0) - (a['Fit score'] || 0));\nfor (const c of fresh.slice(0, remaining)) items.push({ json: { kind: 'first', company: c } });\nreturn items;\n"
+   }
+  },
+  {
+   "id": "2ad3b3b1-8727-48ef-a04e-9f32988a4a92",
+   "name": "By kind",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.5,
+   "position": [
+    936,
+    596
+   ],
+   "parameters": {
+    "mode": "rules",
+    "rules": {
+     "values": [
+      {
+       "outputKey": "first",
+       "renameOutput": true,
+       "conditions": {
+        "options": {
+         "caseSensitive": false,
+         "leftValue": "",
+         "typeValidation": "strict"
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.kind }}",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "rightValue": "first"
+         }
+        ],
+        "combinator": "and"
+       }
+      },
+      {
+       "outputKey": "other",
+       "renameOutput": true,
+       "conditions": {
+        "options": {
+         "caseSensitive": false,
+         "leftValue": "",
+         "typeValidation": "strict"
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.kind }}",
+          "operator": {
+           "type": "string",
+           "operation": "notEquals"
+          },
+          "rightValue": "first"
+         }
+        ],
+        "combinator": "and"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "4cbd851b-67f9-4198-a9b3-0cc6b123fbfe",
+   "name": "Write personal lines (Claude Sonnet)",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1160,
+    500
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "openRouterApi",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({\n    model: 'anthropic/claude-sonnet-5.6',\n    temperature: 0.4,\n    max_tokens: 400,\n    response_format: { type: 'json_object' },\n    messages: [\n      { role: 'system', content: \"You write the one personal paragraph of a short spontaneous job application email for Firas Ridene, an AI engineer based in Tunis. He freelances in AI automation and full-stack development (n8n workflows, AI agents, internal tools) for non-technical teams in marketing, sales, finance and insurance. He understands how a team works, spots what can be automated, builds it end to end and explains it simply.\\n\\nReturn JSON only: {\\\"subject\\\": string, \\\"hook\\\": string, \\\"proof\\\": \\\"hiring\\\"|\\\"insurance\\\"|\\\"voice\\\"|\\\"agents\\\", \\\"skip\\\": boolean, \\\"skip_reason\\\": string}\\n\\nhook: 1 or 2 sentences, 20 to 45 words. Connect what this company does to the kind of work Firas does, then say what he is writing about (a listed role if one fits, otherwise engineering work with their team). Plain, direct, a little warm, written like a real engineer, not a marketer. Use only facts from the input; never invent products, customers or numbers; never mention funding amounts or investors.\\nForbidden: em dashes or en dashes, exclamation marks, questions, the words impressive, exciting, excited, love, passionate, thrilled, amazing, innovative, cutting-edge, leverage, synergy, delve, journey, and the phrases I noticed, I came across, resonates, caught my eye, stood out.\\nsubject: the role name if one fits (for example Founding AI Engineer) else Engineering at <Company>, then ' // Firas'. Max 8 words.\\nproof: hiring = n8n hiring pipeline that scores candidates and syncs the ATS (ops, HR, workflow automation, back office). insurance = platform that collects and structures insurer and MGA data for due diligence (fintech, insurance, finance, documents, data). voice = VocaFlow, his AI voice and chat agent SaaS (customer support, CX, conversational AI). agents = his own team of Claude Code agents (developer tools, agent infrastructure, AI tooling).\\nskip: true if the company is clearly not a fit for an AI/automation engineer (hardware only, biotech lab work, crypto trading, gambling, defence weapons) or not in Europe.\\n\\nExamples of good hooks:\\n- Debt collection is full of reminders, follow-ups and system updates that nobody should be doing by hand, and your Founding AI Engineer role in Oslo is the kind of seat I'm looking for.\\n- Checking freight invoices against the documents behind them is slow, rule-heavy work, and that's the kind of process I like turning into a pipeline that just runs.\\n- Your Forward Deployed Engineer roles describe how I already work: sit with the customer's team, understand the process, and ship the tool that fixes it.\" },\n      { role: 'user', content: JSON.stringify({ company: $json.company.Name, website: $json.company.Website, location: $json.company.Location, what_they_do: $json.company['What they do'], open_roles: $json.company['Open roles'], fit_reason: $json.company['Fit reason'] }) }\n    ]\n  }) }}",
+    "options": {
+     "batching": {
+      "batch": {
+       "batchSize": 1,
+       "batchInterval": 1500
+      }
+     },
+     "timeout": 60000
+    }
+   },
+   "credentials": {
+    "openRouterApi": {
+     "id": "1bvO5N5zT4UsIYDZ",
+     "name": "OpenRouter account"
+    }
+   },
+   "retryOnFail": true,
+   "maxTries": 3,
+   "waitBetweenTries": 5000,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "id": "3463be9c-ce54-4492-9319-17d416832aa7",
+   "name": "Assemble, style-check, schedule",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1384,
+    500
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "\nconst PROOFS = {\n  hiring: { text: 'One example: I built a hiring pipeline in n8n that scores candidates against the job and keeps the ATS in sync, and a client now runs it in production.', variant: 'ops' },\n  insurance: { text: 'Closest example: I built a platform that collects and structures insurer and MGA data for investment due diligence, which cut the manual work by about 70%.', variant: 'docs' },\n  voice: { text: 'I built VocaFlow on my own, a SaaS where businesses deploy AI voice and chat agents across phone, chat and WhatsApp, from the product to billing and compliance.', variant: 'cx' },\n  agents: { text: 'I run my own team of Claude Code agents, each with its own role, rules and tools, and I ship most of my work through it.', variant: 'devtools' }\n};\nconst INTRO = \"I'm Firas, an AI engineer based in Tunis. I freelance in AI automation and full-stack development, mostly for non-technical teams in marketing, sales, finance and insurance: I learn how they work, find what can be automated, build it end to end and explain it simply.\";\nconst CLOSE = \"I'm open to relocating. Up for a quick call?\\nMy resume is attached.\\n\\nFiras Ridene\\nAI Engineer · firasridene.tech\";\nconst BANNED = ['—', '–', '!', 'i noticed', 'i came across', 'resonat', 'caught my eye', 'stood out', 'passionate', 'thrilled', 'excited', 'exciting', 'impressive', 'amazing', 'innovative', 'cutting-edge', 'leverage', 'synergy', 'delve', 'journey'];\nconst plans = $('Plan today').all().map(i => i.json).filter(p => p.kind === 'first');\nconst llm = $input.all();\nconst NOW = new Date();\n// Send window: from 09:30 Tunis time today (or 10 minutes from now if later), random gaps of 6 to 14 minutes\nconst start = new Date(NOW); start.setUTCHours(8, 30, 0, 0);\nlet t = Math.max(start.getTime(), NOW.getTime() + 10 * 60e3);\nconst out = [];\nllm.forEach((it, idx) => {\n  const c = plans[idx] && plans[idx].company;\n  if (!c) return;\n  let r = null; let err = '';\n  try { r = JSON.parse(it.json.choices[0].message.content.replace(/^[^{]*/, '').replace(/[^}]*$/, '')); } catch (e) { err = 'Model output could not be read'; }\n  if (r && r.skip) { out.push({ json: { table: 'comp', rows: [{ Id: c.Id, Status: 'Skipped', 'Next step': 'Auto-skipped by drafter: ' + (r.skip_reason || 'not a fit') }] } }); return; }\n  const hook = r ? String(r.hook || '').trim() : '';\n  const words = hook.split(/\\s+/).filter(Boolean).length;\n  const bad = BANNED.filter(b => hook.toLowerCase().includes(b) || String(r && r.subject || '').toLowerCase().includes(b));\n  if (!err && (words < 12 || words > 60)) err = 'Hook length ' + words + ' words';\n  if (!err && bad.length) err = 'Banned wording: ' + bad.join(', ');\n  if (!err && !PROOFS[r.proof]) err = 'Unknown proof key';\n  if (err) { out.push({ json: { table: 'comp', rows: [{ Id: c.Id, Status: 'Needs contact', 'Next step': 'Auto draft failed check (' + err + '). Write manually or set back to To contact to retry.' }] } }); return; }\n  const local = c.Email.split('@')[0].toLowerCase();\n  const first = String(c.Contact || '').split(/[ ,(]/)[0];\n  const greet = first && local === first.toLowerCase() ? 'Hi ' + first + ',' : 'Hi ' + c.Name + ' team,';\n  const proof = PROOFS[r.proof];\n  const body = greet + '\\n\\n' + INTRO + '\\n\\n' + hook + '\\n\\n' + proof.text + '\\n\\n' + CLOSE;\n  t += (6 + Math.floor(Math.random() * 9)) * 60e3;\n  const subject = String(r.subject || ('Engineering at ' + c.Name + ' // Firas')).replace(/\\s+/g, ' ').trim();\n  out.push({ json: { table: 'out', create: true, rows: [{ Subject: subject, 'Company name': c.Name, 'Company Id': c.Id, To: c.Email.toLowerCase(), From: 'you@example.com', Type: 'First email', Status: 'Queued', 'Scheduled for': new Date(t).toISOString(), 'Resume variant': c['Resume variant'] || proof.variant, 'Resume file': 'Firas Ridene - Resume.pdf', Body: body }] } });\n  out.push({ json: { table: 'comp', rows: [{ Id: c.Id, Status: 'Queued', 'Resume variant': c['Resume variant'] || proof.variant, 'Next step': 'Queued. The sender sends it in the next free slot (weekdays, within the daily cap).' }] } });\n});\nreturn out;\n"
+   }
+  },
+  {
+   "id": "003ebd4b-4ca5-4b3b-807b-195a0eefa958",
+   "name": "Save to NocoDB",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1608,
+    596
+   ],
+   "parameters": {
+    "method": "={{ $json.create ? 'POST' : 'PATCH' }}",
+    "url": "=http://nocodb:8080/api/v2/tables/{{ $json.table === 'comp' ? 'mhrm6y2bqvv2thq' : 'm09vuywqnrifyxd' }}/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.rows) }}"
+   },
+   "retryOnFail": true,
+   "maxTries": 3,
+   "onError": "continueRegularOutput",
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "0dc3efdf-1112-4a5c-8c5e-3e5c643fcfe7",
+   "name": "Build follow-ups and No reply",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1384,
+    692
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "\nconst out = [];\nconst NOW = new Date();\nlet t = Math.max(new Date(NOW).setUTCHours(8, 15, 0, 0), NOW.getTime() + 10 * 60e3);\nfor (const it of $input.all()) {\n  const p = it.json; const c = p.company;\n  if (p.kind === 'noreply') { out.push({ json: { table: 'comp', rows: [{ Id: c.Id, Status: 'No reply', 'Next step': 'No reply after follow-up' }] } }); continue; }\n  const f = p.first;\n  const local = (f.To || '').split('@')[0].toLowerCase();\n  const first = String(c.Contact || '').split(/[ ,(]/)[0];\n  const greet = first && local === first.toLowerCase() ? 'Hi ' + first + ',' : 'Hi ' + c.Name + ' team,';\n  const body = greet + '\\n\\nFollowing up on my note from last week about engineering work at ' + c.Name + '. If someone else on the team is the right person for this, I would appreciate a pointer. And if the timing is not right, just tell me and I will not follow up again.\\n\\nThanks,\\nFiras\\nhttps://firasridene.tech';\n  t += (6 + Math.floor(Math.random() * 9)) * 60e3;\n  out.push({ json: { table: 'out', create: true, rows: [{ Subject: 'Re: ' + String(f.Subject || '').replace(/^re:\\s*/i, ''), 'Company name': c.Name, 'Company Id': c.Id, To: f.To, From: 'you@example.com', Type: 'Follow-up', Status: 'Queued', 'Scheduled for': new Date(t).toISOString(), Body: body }] } });\n  out.push({ json: { table: 'comp', rows: [{ Id: c.Id, 'Follow-up due': null, 'Next step': 'Follow-up queued' }] } });\n}\nreturn out;\n"
+   }
+  },
+  {
+   "id": "33bbfbbc-e577-4711-be96-46da2f0b2928",
+   "name": "Note 3 · Sender (every 10 min, weekdays 08-17)",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    -40,
+    952
+   ],
+   "parameters": {
+    "content": "## 3 · Sender (every 10 min, weekdays 08-17)\nSends at most one queued email per run from you@example.com with the matching resume variant. Respects the daily cap, 6 min gap, bounce pause and one-contact-per-domain rule. Logs everything back to NocoDB.",
+    "width": 2376,
+    "height": 636,
+    "color": 6
+   }
+  },
+  {
+   "id": "e47de9ad-c6f3-4645-98a8-ef83199003bc",
+   "name": "Every 10 min, weekdays 8-17",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.4,
+   "position": [
+    40,
+    1312
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "cronExpression",
+       "expression": "0 */10 8-16 * * 1-5"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "92d3624a-8ff8-44ca-97c3-ec7d13a18cd6",
+   "name": "Sender: get outreach log",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    264,
+    1312
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/m09vuywqnrifyxd/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendQuery": true,
+    "queryParameters": {
+     "parameters": [
+      {
+       "name": "limit",
+       "value": "1000"
+      },
+      {
+       "name": "where",
+       "value": "(Status,in,Queued,Scheduled,Sent,Bounced,Replied)"
+      },
+      {
+       "name": "fields",
+       "value": "Id,To,Subject,Body,Status,Type,Scheduled for,Sent at,Company Id,Company name,Resume variant,Resume file"
+      }
+     ]
+    }
+   },
+   "retryOnFail": true,
+   "maxTries": 3,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "617a058b-bf4e-4b9a-abda-5cc271092598",
+   "name": "Decide what to send",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    488,
+    1312
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "// Safety rules for deliverability (start date, warm-up, caps, spacing, bounce pause, no duplicates)\nconst NOW = new Date();\nconst rows = ($input.first().json.list || []);\nconst START = new Date('2027-01-04T00:00:00+01:00');\nconst week = Math.max(0, Math.floor((NOW - START) / (7 * 864e5)));\nconst CAP = [5, 8, 12, 15][Math.min(week, 3)];\nconst MIN_GAP_MIN = 6;\nconst tunisDay = d => new Date(new Date(d).getTime() + 3600e3).toISOString().slice(0, 10);\nconst today = tunisDay(NOW);\nconst out = [];\n\n// 1. Emails scheduled manually in Gmail: mark them Sent once their time has passed\nfor (const r of rows) {\n  if (r.Status === 'Scheduled' && r['Scheduled for'] && new Date(r['Scheduled for']) <= new Date(NOW - 5 * 60e3)) {\n    out.push({ json: { action: 'patch', table: 'out', rows: [{ Id: r.Id, Status: 'Sent', 'Sent at': r['Scheduled for'] }] } });\n    if (r['Company Id']) out.push({ json: { action: 'patch', table: 'comp', rows: [{ Id: r['Company Id'], Status: 'Sent' }] } });\n  }\n}\n\nconst sentLike = rows.filter(r => ['Sent', 'Bounced', 'Replied'].includes(r.Status) && r['Sent at']);\nconst sentToday = sentLike.filter(r => tunisDay(r['Sent at']) === today).length;\n// Emails Gmail will send later today also count toward today's cap\nconst gmailLaterToday = rows.filter(r => r.Status === 'Scheduled' && r['Scheduled for'] && tunisDay(r['Scheduled for']) === today && new Date(r['Scheduled for']) > new Date(NOW - 5 * 60e3)).length;\nconst last7 = sentLike.filter(r => NOW - new Date(r['Sent at']) < 7 * 864e5);\nconst bounces7 = last7.filter(r => r.Status === 'Bounced').length;\nconst bouncesToday = sentLike.filter(r => r.Status === 'Bounced' && tunisDay(r['Sent at']) === today).length;\nconst lastSent = sentLike.reduce((m, r) => Math.max(m, new Date(r['Sent at']).getTime()), 0);\nconst paused = bouncesToday >= 2 || (last7.length >= 10 && bounces7 / last7.length > 0.03);\n\nif (NOW >= START && !paused && sentToday + gmailLaterToday < CAP && (NOW - lastSent) > MIN_GAP_MIN * 60e3) {\n  const due = rows.filter(r => r.Status === 'Queued' && (!r['Scheduled for'] || new Date(r['Scheduled for']) <= NOW))\n    .sort((a, b) => new Date(a['Scheduled for'] || 0) - new Date(b['Scheduled for'] || 0));\n  const pick = due[0];\n  if (pick) {\n    const to = (pick.To || '').toLowerCase().trim();\n    const dom = to.split('@')[1] || '';\n    const dup = pick.Type === 'First email' && rows.some(r => r.Id !== pick.Id && r.Type === 'First email'\n      && ['Sent', 'Scheduled', 'Replied', 'Bounced'].includes(r.Status) && (r.To || '').toLowerCase().endsWith('@' + dom));\n    if (!to.includes('@')) {\n      out.push({ json: { action: 'patch', table: 'out', rows: [{ Id: pick.Id, Status: 'Failed', Error: 'No valid recipient' }] } });\n    } else if (dup) {\n      out.push({ json: { action: 'patch', table: 'out', rows: [{ Id: pick.Id, Status: 'Failed', Error: 'Skipped: this company domain was already contacted' }] } });\n    } else {\n      out.push({ json: { action: 'send', ...pick, To: to, hasResume: !!pick['Resume variant'] } });\n    }\n  }\n}\nreturn out;"
+   }
+  },
+  {
+   "id": "9c246eca-4726-4cd8-8e3d-c43b7895772f",
+   "name": "Send or update",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.5,
+   "position": [
+    712,
+    1312
+   ],
+   "parameters": {
+    "mode": "rules",
+    "rules": {
+     "values": [
+      {
+       "outputKey": "send",
+       "renameOutput": true,
+       "conditions": {
+        "options": {
+         "caseSensitive": false,
+         "leftValue": "",
+         "typeValidation": "strict"
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.action }}",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "rightValue": "send"
+         }
+        ],
+        "combinator": "and"
+       }
+      },
+      {
+       "outputKey": "patch",
+       "renameOutput": true,
+       "conditions": {
+        "options": {
+         "caseSensitive": false,
+         "leftValue": "",
+         "typeValidation": "strict"
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.action }}",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "rightValue": "patch"
+         }
+        ],
+        "combinator": "and"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "1efc176a-be6d-4a5b-aa2b-85b5a1ae9843",
+   "name": "Attach resume?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    936,
+    1216
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "loose"
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $json.hasResume }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "id": "0e268928-59e4-4235-a0fc-00e870f4c01c",
+   "name": "Read resume PDF",
+   "type": "n8n-nodes-base.readWriteFile",
+   "typeVersion": 1.1,
+   "position": [
+    1160,
+    1072
+   ],
+   "parameters": {
+    "operation": "read",
+    "fileSelector": "=/home/node/.n8n-files/resumes/{{ $json[\"Resume variant\"] }}.pdf",
+    "options": {
+     "fileName": "={{ $json[\"Resume file\"] || \"Firas Ridene - Resume.pdf\" }}",
+     "mimeType": "application/pdf"
+    }
+   }
+  },
+  {
+   "id": "85b63801-443b-41a6-81ca-12c27332c49b",
+   "name": "Send email with resume",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.2,
+   "position": [
+    1384,
+    1072
+   ],
+   "parameters": {
+    "operation": "send",
+    "fromEmail": "Firas Ridene <you@example.com>",
+    "toEmail": "={{ $('Decide what to send').item.json.To }}",
+    "subject": "={{ $('Decide what to send').item.json.Subject }}",
+    "emailFormat": "text",
+    "text": "={{ $('Decide what to send').item.json.Body }}",
+    "options": {
+     "appendAttribution": false,
+     "fileAttachments": "data"
+    }
+   },
+   "onError": "continueErrorOutput",
+   "webhookId": "0e84f830-da4c-4604-bf5b-88933f04015b",
+   "credentials": {
+    "smtp": {
+     "id": "GmSmtpFiras0001",
+     "name": "Gmail SMTP (you@example.com)"
+    }
+   }
+  },
+  {
+   "id": "d797fef1-dc19-41af-9daf-6777e3e60c29",
+   "name": "Mark outreach Failed",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1608,
+    1312
+   ],
+   "parameters": {
+    "method": "PATCH",
+    "url": "http://nocodb:8080/api/v2/tables/m09vuywqnrifyxd/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify([{ Id: $('Decide what to send').item.json.Id, Status: 'Failed', Error: String($json.error?.message || $json.error || 'Send failed').slice(0, 500) }]) }}"
+   },
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "b53ca9dc-572e-4120-ae0a-af3a713ccf87",
+   "name": "Send email without attachment",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.2,
+   "position": [
+    1384,
+    1360
+   ],
+   "parameters": {
+    "operation": "send",
+    "fromEmail": "Firas Ridene <you@example.com>",
+    "toEmail": "={{ $('Decide what to send').item.json.To }}",
+    "subject": "={{ $('Decide what to send').item.json.Subject }}",
+    "emailFormat": "text",
+    "text": "={{ $('Decide what to send').item.json.Body }}",
+    "options": {
+     "appendAttribution": false
+    }
+   },
+   "onError": "continueErrorOutput",
+   "webhookId": "9d0e36b0-6ec8-4a60-a15d-7a2ccce6973c",
+   "credentials": {
+    "smtp": {
+     "id": "GmSmtpFiras0001",
+     "name": "Gmail SMTP (you@example.com)"
+    }
+   }
+  },
+  {
+   "id": "e4de86eb-a928-40b9-9330-7ca3e4fe073b",
+   "name": "Apply status update",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    936,
+    1408
+   ],
+   "parameters": {
+    "method": "PATCH",
+    "url": "=http://nocodb:8080/api/v2/tables/{{ $json.table === 'comp' ? 'mhrm6y2bqvv2thq' : 'm09vuywqnrifyxd' }}/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.rows) }}"
+   },
+   "onError": "continueRegularOutput",
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "63be2b4e-bddf-4412-808c-aa8c6fc314c2",
+   "name": "Build sent updates",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1608,
+    1120
+   ],
+   "parameters": {
+    "mode": "runOnceForEachItem",
+    "jsCode": "\nconst p = $('Decide what to send').item.json;\nconst now = new Date();\nconst addWorkdays = (d, n) => { const x = new Date(d); while (n > 0) { x.setDate(x.getDate() + 1); if (x.getDay() !== 0 && x.getDay() !== 6) n--; } return x.toISOString().slice(0, 10); };\nconst comp = p.Type === 'Follow-up'\n  ? { Id: p['Company Id'], 'Follow-up due': null, 'Last contacted': now.toISOString().slice(0, 10), 'Next step': 'Follow-up sent. Marked No reply after 14 days if silent.' }\n  : { Id: p['Company Id'], Status: 'Sent', 'Last contacted': now.toISOString().slice(0, 10), 'Follow-up due': addWorkdays(now, 6), 'Next step': 'Wait for reply; one follow-up after 6 working days' };\nreturn { json: { out: [{ Id: p.Id, Status: 'Sent', 'Sent at': now.toISOString(), 'Message ID': $json.messageId || null }], comp: p['Company Id'] ? [comp] : [] } };\n"
+   }
+  },
+  {
+   "id": "2cc4b891-abba-4539-a1c4-48e814f6a6ed",
+   "name": "Mark outreach Sent",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1832,
+    1120
+   ],
+   "parameters": {
+    "method": "PATCH",
+    "url": "http://nocodb:8080/api/v2/tables/m09vuywqnrifyxd/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.out) }}"
+   },
+   "retryOnFail": true,
+   "maxTries": 3,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "d3e7b930-2d31-4788-a2fd-e9a9b95023e7",
+   "name": "Update company",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    2056,
+    1120
+   ],
+   "parameters": {
+    "method": "PATCH",
+    "url": "http://nocodb:8080/api/v2/tables/mhrm6y2bqvv2thq/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($('Build sent updates').item.json.comp) }}"
+   },
+   "onError": "continueRegularOutput",
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "dba0c8bc-4a4f-42b3-b962-a56ac577bd34",
+   "name": "Note 4 · Reply & bounce watcher (new inbox mail)",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    -40,
+    1668
+   ],
+   "parameters": {
+    "content": "## 4 · Reply & bounce watcher (new inbox mail)\nWhen a reply arrives from a contacted company's domain: marks it Replied and cancels its follow-up. Bounces are marked Bounced so the sender pauses.",
+    "width": 1256,
+    "height": 300,
+    "color": 3
+   }
+  },
+  {
+   "id": "766ceaa6-00eb-405f-bc03-77df4f6ea86c",
+   "name": "New email in inbox",
+   "type": "n8n-nodes-base.emailReadImap",
+   "typeVersion": 2.2,
+   "position": [
+    40,
+    1788
+   ],
+   "parameters": {
+    "mailbox": "INBOX",
+    "postProcessAction": "nothing",
+    "format": "simple",
+    "options": {
+     "customEmailConfig": "[\"UNSEEN\"]",
+     "trackLastMessageId": true
+    }
+   },
+   "credentials": {
+    "imap": {
+     "id": "GmImapFiras0001",
+     "name": "Gmail IMAP (firasridenetech)"
+    }
+   }
+  },
+  {
+   "id": "e4008432-1336-4ebe-9c57-32e593b9ad2a",
+   "name": "Get contacted companies",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    264,
+    1788
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/mhrm6y2bqvv2thq/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendQuery": true,
+    "queryParameters": {
+     "parameters": [
+      {
+       "name": "limit",
+       "value": "1000"
+      },
+      {
+       "name": "where",
+       "value": "(Status,in,Queued,Scheduled,Sent,No reply,Replied,Interview)"
+      },
+      {
+       "name": "fields",
+       "value": "Id,Name,Domain,Email,Status"
+      }
+     ]
+    }
+   },
+   "executeOnce": true,
+   "retryOnFail": true,
+   "maxTries": 3,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "87cc44cb-d998-465a-9659-2a1498f1e620",
+   "name": "Watcher: get outreach log",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    488,
+    1788
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/m09vuywqnrifyxd/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendQuery": true,
+    "queryParameters": {
+     "parameters": [
+      {
+       "name": "limit",
+       "value": "1000"
+      },
+      {
+       "name": "where",
+       "value": "(Status,in,Queued,Scheduled,Sent)"
+      },
+      {
+       "name": "fields",
+       "value": "Id,To,Status,Type,Company Id,Sent at"
+      }
+     ]
+    }
+   },
+   "executeOnce": true,
+   "retryOnFail": true,
+   "maxTries": 3,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "5c2c094c-0a51-49bc-b6c0-ca5ab9d16373",
+   "name": "Match replies and bounces",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    712,
+    1788
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "\nconst comps = $('Get contacted companies').first().json.list || [];\nconst outs = $('Watcher: get outreach log').first().json.list || [];\nconst mails = $('New email in inbox').all().map(i => i.json);\nconst addr = s => (String(s || '').match(/[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+/) || [''])[0].toLowerCase();\nconst root = d => d.split('.').slice(-2).join('.');\nconst res = [];\nfor (const m of mails) {\n  const from = addr(m.from);\n  const subject = String(m.subject || '');\n  const text = String(m.textPlain || m.text || m.textHtml || '');\n  const isBounce = /mailer-daemon|postmaster/.test(from) || /undeliver|delivery status notification|delivery failure|returned mail|address not found/i.test(subject);\n  if (isBounce) {\n    const hit = outs.find(o => o.To && text.toLowerCase().includes(o.To.toLowerCase()));\n    if (hit) {\n      res.push({ json: { table: 'out', rows: [{ Id: hit.Id, Status: 'Bounced', Error: ('Bounce: ' + subject).slice(0, 300) }] } });\n      if (hit['Company Id']) res.push({ json: { table: 'comp', rows: [{ Id: hit['Company Id'], Status: 'Bounced', 'Next step': 'Email bounced. Find another published address.' }] } });\n    }\n    continue;\n  }\n  const dom = (from.split('@')[1] || '');\n  if (!dom || /gmail\\.com|firasridene\\.tech|google\\.com|linkedin\\.com/.test(dom)) continue;\n  const c = comps.find(c => c.Domain && (root(dom) === root(c.Domain.toLowerCase())))\n    || comps.find(c => c.Email && root((c.Email.split('@')[1] || '').toLowerCase()) === root(dom));\n  if (!c) continue;\n  const snippet = text.replace(/\\s+/g, ' ').slice(0, 1500);\n  const when = new Date(m.date || Date.now()).toISOString().slice(0, 10);\n  if (!['Interview'].includes(c.Status)) res.push({ json: { table: 'comp', rows: [{ Id: c.Id, Status: 'Replied', 'Follow-up due': null, 'Next step': 'Reply on ' + when + ' from ' + from + ': ' + subject.slice(0, 120) }] } });\n  const mine = outs.filter(o => o['Company Id'] === c.Id);\n  const lastSent = mine.filter(o => o.Status === 'Sent').sort((a, b) => new Date(b['Sent at']) - new Date(a['Sent at']))[0];\n  if (lastSent) res.push({ json: { table: 'out', rows: [{ Id: lastSent.Id, Status: 'Replied', Reply: 'From ' + from + ' on ' + when + ' | ' + subject + ' | ' + snippet }] } });\n  for (const q of mine.filter(o => o.Status === 'Queued')) res.push({ json: { table: 'out', rows: [{ Id: q.Id, Status: 'Failed', Error: 'Cancelled: they replied' }] } });\n}\nreturn res;\n"
+   }
+  },
+  {
+   "id": "17f0b916-197c-4037-a945-fa628498e6dc",
+   "name": "Update NocoDB",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    936,
+    1788
+   ],
+   "parameters": {
+    "method": "PATCH",
+    "url": "=http://nocodb:8080/api/v2/tables/{{ $json.table === 'comp' ? 'mhrm6y2bqvv2thq' : 'm09vuywqnrifyxd' }}/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.rows) }}"
+   },
+   "retryOnFail": true,
+   "maxTries": 3,
+   "onError": "continueRegularOutput",
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "0ef275c7-6267-415a-b887-3313d893060d",
+   "name": "Note 5 · Stats page (Homepage dashboard)",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    -40,
+    2048
+   ],
+   "parameters": {
+    "content": "## 5 · Stats page (Homepage dashboard)\nWebhook used by the Homepage dashboard: counts and a 30-day graph of emails sent and replies.",
+    "width": 1256,
+    "height": 300,
+    "color": 7
+   }
+  },
+  {
+   "id": "324222e7-f081-48a1-a079-be5379135a7d",
+   "name": "Stats page",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.3,
+   "position": [
+    40,
+    2168
+   ],
+   "parameters": {
+    "httpMethod": "GET",
+    "path": "jobsearch-stats-k7q2m9",
+    "responseMode": "responseNode"
+   },
+   "webhookId": "93be98f8-b2b3-44b3-8aca-09f659fd973f"
+  },
+  {
+   "id": "55f68d0a-f73e-4c80-9c39-314bb57c83c8",
+   "name": "Stats: get outreach log",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    264,
+    2168
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/m09vuywqnrifyxd/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendQuery": true,
+    "queryParameters": {
+     "parameters": [
+      {
+       "name": "limit",
+       "value": "1000"
+      },
+      {
+       "name": "fields",
+       "value": "Status,Type,Sent at,Scheduled for"
+      }
+     ]
+    }
+   },
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "6ca5fa68-92ac-41b5-917f-212ade45a23a",
+   "name": "Get company statuses",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    488,
+    2168
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/mhrm6y2bqvv2thq/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendQuery": true,
+    "queryParameters": {
+     "parameters": [
+      {
+       "name": "limit",
+       "value": "1000"
+      },
+      {
+       "name": "fields",
+       "value": "Status,Added by,CreatedAt"
+      }
+     ]
+    }
+   },
+   "executeOnce": true,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "ffd5f9d7-8a46-4aa4-b0dd-c96921a5084f",
+   "name": "Build stats",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    712,
+    2168
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "\nconst outs = $('Stats: get outreach log').first().json.list || [];\nconst comps = $('Get company statuses').first().json.list || [];\nconst q = $('Stats page').first().json.query || {};\nconst day = d => new Date(new Date(d).getTime() + 3600e3).toISOString().slice(0, 10);\nconst now = new Date();\nconst today = day(now);\nconst sent = outs.filter(o => ['Sent', 'Replied', 'Bounced'].includes(o.Status) && o['Sent at']);\nconst cnt = s => comps.filter(c => c.Status === s).length;\nconst replied = cnt('Replied') + cnt('Interview') + cnt('Offer');\nconst stats = {\n  sent_total: sent.length,\n  sent_today: sent.filter(o => day(o['Sent at']) === today).length,\n  sent_7d: sent.filter(o => now - new Date(o['Sent at']) < 7 * 864e5).length,\n  queued: outs.filter(o => o.Status === 'Queued' || o.Status === 'Scheduled').length,\n  replies: replied,\n  interviews: cnt('Interview') + cnt('Offer'),\n  bounced: outs.filter(o => o.Status === 'Bounced').length,\n  reply_rate: (() => { const n = new Set(sent.filter(o => o.Type === 'First email').map(o => o['Company Id'] || o.To)).size; return n ? Math.round(100 * replied / n) + '%' : '0%'; })(),\n  leads_to_contact: cnt('To contact'),\n  leads_found_7d: comps.filter(c => c['Added by'] === 'n8n lead finder' && c.CreatedAt && now - new Date(c.CreatedAt) < 7 * 864e5).length\n};\nif (q.format === 'json') return [{ json: { kind: 'json', stats } }];\nconst days = [];\nfor (let i = 29; i >= 0; i--) days.push(day(new Date(now - i * 864e5)));\nconst per = days.map(d => ({ d, n: sent.filter(o => day(o['Sent at']) === d).length, r: outs.filter(o => o.Status === 'Replied' && o['Sent at'] && day(o['Sent at']) === d).length }));\nconst max = Math.max(5, ...per.map(p => p.n));\nconst W = 640, H = 170, bw = W / 30;\nlet bars = '';\nper.forEach((p, i) => {\n  const h = Math.round((p.n / max) * (H - 30));\n  const rh = Math.round((p.r / max) * (H - 30));\n  bars += '<rect x=\"' + (i * bw + 3) + '\" y=\"' + (H - 18 - h) + '\" width=\"' + (bw - 6) + '\" height=\"' + h + '\" rx=\"3\" fill=\"#5b8def\"><title>' + p.d + ': ' + p.n + ' sent</title></rect>';\n  if (rh) bars += '<rect x=\"' + (i * bw + 3) + '\" y=\"' + (H - 18 - rh) + '\" width=\"' + (bw - 6) + '\" height=\"' + rh + '\" rx=\"3\" fill=\"#3ecf8e\"><title>' + p.d + ': ' + p.r + ' replied</title></rect>';\n  if (p.n) bars += '<text x=\"' + (i * bw + bw / 2) + '\" y=\"' + (H - 22 - h) + '\" font-size=\"10\" text-anchor=\"middle\" fill=\"#9aa4b2\">' + p.n + '</text>';\n  if (i % 5 === 0 || i === 29) bars += '<text x=\"' + (i * bw + bw / 2) + '\" y=\"' + (H - 4) + '\" font-size=\"10\" text-anchor=\"middle\" fill=\"#6b7280\">' + p.d.slice(5) + '</text>';\n});\nconst tile = (label, v) => '<div class=\"t\"><div class=\"v\">' + v + '</div><div class=\"l\">' + label + '</div></div>';\nconst html = '<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"600\"><title>Job search</title><style>body{margin:0;padding:14px;font-family:system-ui,sans-serif;background:transparent;color:#e5e7eb}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}.t{background:rgba(255,255,255,.06);border-radius:10px;padding:10px}.v{font-size:22px;font-weight:600}.l{font-size:12px;color:#9aa4b2}h3{margin:4px 0 8px;font-size:13px;font-weight:500;color:#9aa4b2}svg{width:100%;height:auto}</style></head><body>'\n  + '<div class=\"g\">' + tile('Sent today', stats.sent_today) + tile('Sent this week', stats.sent_7d) + tile('Sent total', stats.sent_total) + tile('Queued', stats.queued) + tile('Replies', stats.replies) + tile('Interviews', stats.interviews) + tile('Bounced', stats.bounced) + tile('Leads waiting', stats.leads_to_contact) + '</div>'\n  + '<h3>Emails sent per day, last 30 days (green = got a reply)</h3><svg viewBox=\"0 0 ' + W + ' ' + H + '\">' + bars + '</svg></body></html>';\nreturn [{ json: { kind: 'html', html } }];\n"
+   }
+  },
+  {
+   "id": "bab28716-1b95-4e6b-922c-637d9745769a",
+   "name": "Respond",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    936,
+    2168
+   ],
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ $json.kind === 'json' ? JSON.stringify($json.stats) : $json.html }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "={{ $json.kind === 'json' ? 'application/json' : 'text/html; charset=utf-8' }}"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "connections": {
+  "Every day 06:30": {
+   "main": [
+    [
+     {
+      "node": "Funding news feeds",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Funding news feeds": {
+   "main": [
+    [
+     {
+      "node": "Fetch feed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Fetch feed": {
+   "main": [
+    [
+     {
+      "node": "Parse funding articles",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Parse funding articles": {
+   "main": [
+    [
+     {
+      "node": "Pick fitting startups (Claude Haiku)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Pick fitting startups (Claude Haiku)": {
+   "main": [
+    [
+     {
+      "node": "Get known companies",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Get known companies": {
+   "main": [
+    [
+     {
+      "node": "Keep new, fitting leads",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Keep new, fitting leads": {
+   "main": [
+    [
+     {
+      "node": "Fetch company pages",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Fetch company pages": {
+   "main": [
+    [
+     {
+      "node": "Find published emails",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find published emails": {
+   "main": [
+    [
+     {
+      "node": "Add leads to NocoDB",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Weekdays 07:40": {
+   "main": [
+    [
+     {
+      "node": "Get candidate companies",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Get candidate companies": {
+   "main": [
+    [
+     {
+      "node": "Drafter: get outreach log",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Drafter: get outreach log": {
+   "main": [
+    [
+     {
+      "node": "Plan today",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Plan today": {
+   "main": [
+    [
+     {
+      "node": "By kind",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "By kind": {
+   "main": [
+    [
+     {
+      "node": "Write personal lines (Claude Sonnet)",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Build follow-ups and No reply",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Assemble, style-check, schedule": {
+   "main": [
+    [
+     {
+      "node": "Save to NocoDB",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build follow-ups and No reply": {
+   "main": [
+    [
+     {
+      "node": "Save to NocoDB",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Every 10 min, weekdays 8-17": {
+   "main": [
+    [
+     {
+      "node": "Sender: get outreach log",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Sender: get outreach log": {
+   "main": [
+    [
+     {
+      "node": "Decide what to send",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Decide what to send": {
+   "main": [
+    [
+     {
+      "node": "Send or update",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Send or update": {
+   "main": [
+    [
+     {
+      "node": "Attach resume?",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Apply status update",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Attach resume?": {
+   "main": [
+    [
+     {
+      "node": "Read resume PDF",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Send email without attachment",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read resume PDF": {
+   "main": [
+    [
+     {
+      "node": "Send email with resume",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Send email with resume": {
+   "main": [
+    [
+     {
+      "node": "Build sent updates",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Mark outreach Failed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Send email without attachment": {
+   "main": [
+    [
+     {
+      "node": "Build sent updates",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Mark outreach Failed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build sent updates": {
+   "main": [
+    [
+     {
+      "node": "Mark outreach Sent",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Mark outreach Sent": {
+   "main": [
+    [
+     {
+      "node": "Update company",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "New email in inbox": {
+   "main": [
+    [
+     {
+      "node": "Get contacted companies",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Get contacted companies": {
+   "main": [
+    [
+     {
+      "node": "Watcher: get outreach log",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Watcher: get outreach log": {
+   "main": [
+    [
+     {
+      "node": "Match replies and bounces",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Match replies and bounces": {
+   "main": [
+    [
+     {
+      "node": "Update NocoDB",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Stats page": {
+   "main": [
+    [
+     {
+      "node": "Stats: get outreach log",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Stats: get outreach log": {
+   "main": [
+    [
+     {
+      "node": "Get company statuses",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Get company statuses": {
+   "main": [
+    [
+     {
+      "node": "Build stats",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build stats": {
+   "main": [
+    [
+     {
+      "node": "Respond",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Write personal lines (Claude Sonnet)": {
+   "main": [
+    [
+     {
+      "node": "Assemble, style-check, schedule",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "timezone": "Africa/Tunis",
+  "saveDataSuccessExecution": "all",
+  "saveManualExecutions": true,
+  "availableInMCP": true,
+  "timeSavedPerExecution": 5
+ }
+}

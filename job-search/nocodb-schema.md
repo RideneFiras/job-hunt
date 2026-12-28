@@ -1,0 +1,17 @@
+# NocoDB schema
+
+Two bases on purpose: the n8n pipeline writes only to **Job Search**; applications made in the browser go to **LinkedIn Applications (Claude)**. Workflows reach NocoDB through its REST API (`http://nocodb:8080`, header `xc-token`), never through the database directly.
+
+## Base: Job Search (n8n cold outreach)
+
+**Companies**: Name, Website, Domain, Location, Language, Funding, What they do, Tier (A/B), Fit score (1-10), Fit reason, Status, Channel (Email / LinkedIn / Careers form / None), Contact, Email, Email source, Careers page, Open roles, Found via, Source URL, Added by, Resume variant, Resume sent, Last contacted, Next step, Follow-up due, Notes.
+
+Status values: New, To contact, Needs contact, Queued, Scheduled, Sent, Replied, Interview, Offer, Rejected, No reply, Bounced, Skipped, Old pipeline.
+
+**Outreach** (one row per email, linked to Companies): Subject, Company name, To, From, Type (first email / follow-up), Status (Queued / Scheduled / Sent / Failed / Bounced / Replied), Scheduled for, Sent at, Resume variant, Resume file, Body, Reply, Message ID, Error.
+
+## Base: LinkedIn Applications (Claude)
+
+**Applications**: Company, Role, Location, Status (Sent / Needs Firas / Skipped / Interview / Rejected / Offer), Channel, Resume (ops / insurance / docs / cx / devtools / LinkedIn stored), Salary asked, Contact, Notes, Applied on, Job link.
+
+**Connections**: Name, Title, Company, Status (Pending / Accepted / Ignored), Why, Sent on, Profile.

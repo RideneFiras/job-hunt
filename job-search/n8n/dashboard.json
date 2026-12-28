@@ -1,0 +1,391 @@
+{
+ "name": "Job Search · Dashboard",
+ "nodes": [
+  {
+   "id": "748636a7-e12a-43f3-a23c-7bd91c704256",
+   "name": "Page Request",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.3,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {
+    "httpMethod": "GET",
+    "path": "job-dashboard",
+    "responseMode": "responseNode",
+    "options": {
+     "onlyRunIf": "={{ !$json.headers['cf-connecting-ip'] && !!$json.headers['tailscale-user-login'] }}"
+    }
+   },
+   "webhookId": "3fe08f6a-2c57-4030-9a3c-09fae248f56f"
+  },
+  {
+   "id": "57799641-13c3-44be-aa23-6c4b72b00e85",
+   "name": "Read Page File",
+   "type": "n8n-nodes-base.readWriteFile",
+   "typeVersion": 1.1,
+   "position": [
+    224,
+    0
+   ],
+   "parameters": {
+    "operation": "read",
+    "fileSelector": "/home/node/.n8n-files/dashboard/index.html",
+    "options": {
+     "mimeType": "text/html"
+    }
+   }
+  },
+  {
+   "id": "b861f77f-c6de-401e-a9d3-41834414c861",
+   "name": "Send Page",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    448,
+    0
+   ],
+   "parameters": {
+    "respondWith": "binary",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "text/html; charset=utf-8"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "dd0c8e1a-96f9-4748-80b1-36ee64822ecc",
+   "name": "Data Request",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.3,
+   "position": [
+    0,
+    224
+   ],
+   "parameters": {
+    "httpMethod": "GET",
+    "path": "job-dashboard-data",
+    "responseMode": "responseNode",
+    "options": {
+     "onlyRunIf": "={{ !$json.headers['cf-connecting-ip'] && !!$json.headers['tailscale-user-login'] }}"
+    }
+   },
+   "webhookId": "42da55c5-906a-4da6-b843-e2285dcd44f3"
+  },
+  {
+   "id": "ca4d62a2-8760-42c6-a39e-30d2a3d1c4a0",
+   "name": "Get Applications",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    224,
+    224
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/m8ckczoronyz8dd/records?limit=1000",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth"
+   },
+   "executeOnce": true,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "c21d2bc7-6297-4e81-b02c-2a141c0ac445",
+   "name": "Get Connections",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    448,
+    224
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/mc939b3nfs1g69u/records?limit=1000",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth"
+   },
+   "executeOnce": true,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "ec0b7c1b-4fad-46ca-8b1e-60906a8e750c",
+   "name": "Get Companies",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    672,
+    224
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/mhrm6y2bqvv2thq/records?limit=1000&fields=Id,CreatedAt,Status,Added%20by,Fit%20score,Name",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth"
+   },
+   "executeOnce": true,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "ac3b8356-f091-40ff-b7e6-dc3456e88f67",
+   "name": "Get Outreach",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    896,
+    224
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/m09vuywqnrifyxd/records?limit=1000&fields=Id,CreatedAt,Status,Type,Sent%20at,Scheduled%20for,Company%20name,To,Subject,Error",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth"
+   },
+   "executeOnce": true,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "890ee8ad-0ae8-47d5-b751-1daa5a877ddd",
+   "name": "Read Mail Log",
+   "type": "n8n-nodes-base.readWriteFile",
+   "typeVersion": 1.1,
+   "position": [
+    1120,
+    224
+   ],
+   "parameters": {
+    "operation": "read",
+    "fileSelector": "/home/node/.n8n-files/mailsort/log.jsonl"
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "id": "fb28e4c1-791a-4141-9618-89beb8ae452a",
+   "name": "Build Dataset",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1344,
+    224
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "function L(n){ try { return $(n).first().json.list || []; } catch (e) { return []; } }\nfunction reason(n){ n = (n||'').toLowerCase();\n  if (/german|dutch|french|spanish|swedish|finnish|danish|polish|croatian|greek|portuguese|czech|norwegian|italian|lithuanian|language|fluent|native/.test(n)) return 'Language required';\n  if (/permit|eu citizen|authori|visa|right to work|eu passport/.test(n)) return 'EU work permit';\n  if (/aggregat|fetchjobs|third.party|repost|ipracuj/.test(n)) return 'Aggregator';\n  if (/senior|years|experience|yrs/.test(n)) return 'Seniority / years';\n  if (/student|intern|thesis|werkstudent/.test(n)) return 'Student / intern only';\n  if (/on.?site|location|onsite|office/.test(n)) return 'Location';\n  return 'Other'; }\nconst d = s => (s || '').toString().slice(0, 10);\nconst cut = (s, n) => (s || '').toString().slice(0, n);\nconst apps = L('Get Applications').map(a => ({ id: a.Id, d: d(a['Applied on'] || a.CreatedAt), status: a.Status, company: a.Company, role: a.Role, channel: a.Channel, loc: a.Location || '', link: a['Job link'] || '', notes: cut(a.Notes, 220), reason: a.Status === 'Skipped' ? reason(a.Notes) : '' }));\nconst conns = L('Get Connections').map(c => ({ d: d(c['Sent on'] || c.CreatedAt), status: c.Status, company: c.Company, name: c.Name, title: cut(c.Title, 90), why: cut(c.Why, 140), profile: c.Profile || '' }));\nconst companies = L('Get Companies').map(c => ({ d: d(c.CreatedAt), status: c.Status, addedBy: c['Added by'], fit: c['Fit score'], name: c.Name }));\nconst outreach = L('Get Outreach').map(o => ({ created: d(o.CreatedAt), sent: d(o['Sent at']), sched: d(o['Scheduled for']), status: o.Status, type: o.Type, company: o['Company name'], to: o.To, subject: cut(o.Subject, 120), error: cut(o.Error, 140) }));\nlet mail = [];\ntry {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  mail = buf.toString('utf8').split('\\n').filter(Boolean).map(l => { try { const m = JSON.parse(l); return { d: d(m.date || m.ts), category: m.category, company: m.company, role: m.role || '', subject: cut(m.subject, 140), from: cut((m.from || '').replace(/<.*>/, '').trim(), 60), archived: !!m.archived, kept: m.kept_because || '' }; } catch (e) { return null; } }).filter(Boolean);\n} catch (e) {}\nlet errors = [];\ntry {\n  const t = $('Error Log Text').first().json.errorsText || '';\n  errors = t.split('\\n').filter(Boolean).map(l => { try { const e = JSON.parse(l); return { d: d(e.ts), ts: e.ts, workflow: e.workflow, node: e.node, message: cut(e.message, 200), execId: e.execId }; } catch (x) { return null; } }).filter(Boolean);\n} catch (e) {}\nlet q = {};\ntry { q = $('Data Request').first().json.query || {}; } catch (e) {}\nif (q.summary) {\n  const applied = apps.filter(a => /Sent|Interview|Rejected|Offer/.test(a.status)).length;\n  const cold = outreach.filter(o => ['Sent', 'Replied', 'Bounced'].includes(o.status)).length;\n  return [{ json: {\n    sent: applied + cold, applications: applied, cold_emails: cold,\n    interviews: mail.filter(m => m.category === 'interview').length + apps.filter(a => a.status === 'Interview').length,\n    rejections: mail.filter(m => m.category === 'rejected').length + apps.filter(a => a.status === 'Rejected').length,\n    needs_you: mail.filter(m => m.category === 'action').length\n  } }];\n}\nreturn [{ json: { apps, conns, companies, outreach, mail, errors } }];"
+   }
+  },
+  {
+   "id": "17af737a-641a-481d-9bb9-1e47f00c9bb3",
+   "name": "Send Data",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    1568,
+    224
+   ],
+   "parameters": {
+    "respondWith": "firstIncomingItem",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "feb0c265-185d-4353-80b4-853afd541920",
+   "name": "Read Error Log",
+   "type": "n8n-nodes-base.readWriteFile",
+   "typeVersion": 1.1,
+   "position": [
+    1008,
+    400
+   ],
+   "parameters": {
+    "operation": "read",
+    "fileSelector": "/home/node/.n8n-files/alerts/errors.jsonl"
+   },
+   "onError": "continueRegularOutput",
+   "alwaysOutputData": true,
+   "executeOnce": true
+  },
+  {
+   "id": "15b5833f-a8f9-4644-9d31-5876b15e7575",
+   "name": "Error Log Text",
+   "type": "n8n-nodes-base.extractFromFile",
+   "typeVersion": 1.1,
+   "position": [
+    1120,
+    400
+   ],
+   "parameters": {
+    "operation": "text",
+    "binaryPropertyName": "data",
+    "destinationKey": "errorsText"
+   },
+   "onError": "continueRegularOutput",
+   "alwaysOutputData": true,
+   "executeOnce": true
+  }
+ ],
+ "connections": {
+  "Page Request": {
+   "main": [
+    [
+     {
+      "node": "Read Page File",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read Page File": {
+   "main": [
+    [
+     {
+      "node": "Send Page",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Data Request": {
+   "main": [
+    [
+     {
+      "node": "Get Applications",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Get Applications": {
+   "main": [
+    [
+     {
+      "node": "Get Connections",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Get Connections": {
+   "main": [
+    [
+     {
+      "node": "Get Companies",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Get Companies": {
+   "main": [
+    [
+     {
+      "node": "Get Outreach",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read Mail Log": {
+   "main": [
+    [
+     {
+      "node": "Build Dataset",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build Dataset": {
+   "main": [
+    [
+     {
+      "node": "Send Data",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Get Outreach": {
+   "main": [
+    [
+     {
+      "node": "Read Error Log",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read Error Log": {
+   "main": [
+    [
+     {
+      "node": "Error Log Text",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Error Log Text": {
+   "main": [
+    [
+     {
+      "node": "Read Mail Log",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "availableInMCP": true
+ }
+}

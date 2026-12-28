@@ -1,0 +1,143 @@
+{
+ "name": "Alerts · Workflow errors",
+ "nodes": [
+  {
+   "id": "57c21c9d-851e-451d-b99b-212d54f1cd64",
+   "name": "On Workflow Error",
+   "type": "n8n-nodes-base.errorTrigger",
+   "typeVersion": 1,
+   "position": [
+    0,
+    96
+   ],
+   "parameters": {}
+  },
+  {
+   "id": "3072ffbf-b7dd-4be7-a2dd-26f496fb73af",
+   "name": "Build Log Line",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    224,
+    0
+   ],
+   "parameters": {
+    "mode": "manual",
+    "assignments": {
+     "assignments": [
+      {
+       "id": "l",
+       "name": "line",
+       "value": "={{ JSON.stringify({ ts: $now.toISO(), workflow: $json.workflow?.name, node: $json.execution?.lastNodeExecuted, message: ($json.execution?.error?.message || \"\").slice(0, 300), execId: $json.execution?.id }) + \"\\n\" }}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "28a44c9a-8301-4f3d-befe-fde92df53fda",
+   "name": "To Text File",
+   "type": "n8n-nodes-base.convertToFile",
+   "typeVersion": 1.2,
+   "position": [
+    448,
+    0
+   ],
+   "parameters": {
+    "operation": "toText",
+    "sourceProperty": "line"
+   }
+  },
+  {
+   "id": "a7d88694-07a9-49fe-b066-0866cc6a68d2",
+   "name": "Append Error Log",
+   "type": "n8n-nodes-base.readWriteFile",
+   "typeVersion": 1.1,
+   "position": [
+    672,
+    0
+   ],
+   "parameters": {
+    "operation": "write",
+    "fileName": "/home/node/.n8n-files/alerts/errors.jsonl",
+    "options": {
+     "append": true
+    }
+   }
+  },
+  {
+   "id": "9c041d76-eb97-4288-a910-ddf1f176b2de",
+   "name": "Email Alert",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.2,
+   "position": [
+    224,
+    192
+   ],
+   "parameters": {
+    "fromEmail": "n8n alerts <you@example.com>",
+    "toEmail": "you@example.com",
+    "subject": "=n8n error: {{ $json.workflow?.name }}",
+    "emailFormat": "text",
+    "text": "=Workflow: {{ $json.workflow?.name }}\nNode: {{ $json.execution?.lastNodeExecuted }}\nError: {{ $json.execution?.error?.message }}\nExecution: {{ $json.execution?.url }}",
+    "options": {
+     "appendAttribution": false
+    }
+   },
+   "credentials": {
+    "smtp": {
+     "id": "GmSmtpFiras0001",
+     "name": "Gmail SMTP (you@example.com)"
+    }
+   },
+   "onError": "continueRegularOutput",
+   "webhookId": "e249c49a-94e9-47c9-a479-25f6eaca7c60"
+  }
+ ],
+ "connections": {
+  "On Workflow Error": {
+   "main": [
+    [
+     {
+      "node": "Build Log Line",
+      "type": "main",
+      "index": 0
+     },
+     {
+      "node": "Email Alert",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    []
+   ]
+  },
+  "Build Log Line": {
+   "main": [
+    [
+     {
+      "node": "To Text File",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "To Text File": {
+   "main": [
+    [
+     {
+      "node": "Append Error Log",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "availableInMCP": true
+ }
+}

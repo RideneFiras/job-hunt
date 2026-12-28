@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Job search · Dashboard</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.7/dist/css/tabler.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.7/dist/css/tabler-vendors.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.63.0/dist/tabler-icons.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.7/dist/js/tabler.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/apexcharts@5.16.0/dist/apexcharts.min.js"></script>
+<style>
+.ti{font-size:1.1rem;vertical-align:-.12em}
+#nav .nav-link{border-radius:6px;padding:.4rem .7rem}
+#nav .nav-link.active{background:rgba(66,153,225,.16);color:#fff}
+.view{display:none}.view.active{display:block}
+.kpi-big .num{font-size:2.4rem;font-weight:700;line-height:1}
+.kpi-big .lbl{font-size:.95rem;font-weight:600}
+.kpi-big{border-top:3px solid var(--c)}
+.spark{height:40px;margin:.5rem -.25rem -.5rem}
+.mini{display:flex;flex-wrap:wrap;gap:0}
+.mini>div{flex:1 1 160px;padding:.75rem 1rem;border-right:1px solid var(--tblr-border-color)}
+.mini>div:last-child{border-right:0}
+.mini .v{font-size:1.25rem;font-weight:700}
+.stat-tile .card-body{min-height:76px}
+.stat-tile .lbl{white-space:nowrap}
+.table td.trunc{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clickable{cursor:pointer}
+.clickable:hover td{background:rgba(255,255,255,.03)}
+.todo-item{display:flex;gap:.75rem;align-items:flex-start;padding:.6rem 0;border-bottom:1px solid var(--tblr-border-color)}
+.todo-item:last-child{border-bottom:0}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
+.legend-row{display:flex;flex-wrap:wrap;gap:1rem;font-size:.8rem;color:var(--tblr-secondary)}
+details>summary{cursor:pointer;list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details[open] .chev{transform:rotate(90deg)}
+.chev{transition:transform .15s}
+#loading{position:fixed;inset:56px 0 0 0;display:flex;align-items:center;justify-content:center;gap:.75rem;color:var(--tblr-secondary)}
+.empty-note{color:var(--tblr-secondary);font-size:.85rem;padding:.75rem 1rem}
+body.blur :is(#tApps,#tConns,#tMail,#tOut,#dayBody) td:not(.text-end):not(:has(.badge)):not(:has(a[href^='#day'])),body.blur .todo-item .fw-medium,body.blur .todo-item .text-truncate{filter:blur(5px)}
+</style>
+</head>
+<body data-bs-theme="dark">
+<div class="page">
+<header class="navbar navbar-expand-md d-print-none sticky-top">
+ <div class="container-xl">
+  <a class="navbar-brand pe-3 text-reset text-decoration-none" href="#overview"><i class="ti ti-briefcase-2 me-2 text-primary"></i>Job search</a>
+  <ul class="navbar-nav flex-row flex-wrap gap-1" id="nav">
+   <li class="nav-item"><a class="nav-link" href="#overview"><i class="ti ti-layout-dashboard me-1"></i>Overview</a></li>
+   <li class="nav-item"><a class="nav-link" href="#day"><i class="ti ti-calendar-event me-1"></i>Day</a></li>
+   <li class="nav-item"><a class="nav-link" href="#linkedin"><i class="ti ti-brand-linkedin me-1"></i>LinkedIn</a></li>
+   <li class="nav-item"><a class="nav-link" href="#email"><i class="ti ti-mail-forward me-1"></i>Cold email</a></li>
+   <li class="nav-item"><a class="nav-link" href="#inbox"><i class="ti ti-inbox me-1"></i>Inbox</a></li>
+   <li class="nav-item"><a class="nav-link" href="#automation"><i class="ti ti-settings-automation me-1"></i>Automation</a></li>
+  </ul>
+  <div class="ms-auto d-flex align-items-center gap-2">
+   <span class="text-secondary small d-none d-lg-inline" id="upd"></span>
+   <button class="btn btn-sm btn-ghost-secondary" id="refresh" title="Reload data"><i class="ti ti-refresh"></i></button>
+   <div class="d-flex align-items-center gap-2" id="rangeBox"><span class="text-secondary small">Charts</span>
+    <div class="btn-group" role="group" id="range"><button class="btn btn-sm" data-d="7">7d</button><button class="btn btn-sm active" data-d="14">14d</button><button class="btn btn-sm" data-d="30">30d</button><button class="btn btn-sm" data-d="90">90d</button></div></div>
+  </div>
+ </div>
+</header>
+<div id="loading"><div class="spinner-border spinner-border-sm"></div>Loading your data</div>
+
+<div class="page-wrapper"><div class="page-body"><div class="container-xl">
+
+<section class="view" id="v-overview">
+ <div class="row row-deck row-cards" id="kpis"></div>
+ <div class="card mt-3"><div class="mini" id="mini"></div></div>
+ <div class="row row-deck row-cards mt-0">
+  <div class="col-lg-8"><div class="card"><div class="card-header"><div><h3 class="card-title">Sent and answers per day</h3><div class="legend-row mt-1" id="sentLegend"></div></div><div class="card-actions text-secondary small">Click a bar to open that day</div></div><div class="card-body"><div id="cSent" style="height:290px"></div></div></div></div>
+  <div class="col-lg-4"><div class="card"><div class="card-header"><h3 class="card-title"><i class="ti ti-checklist me-2 text-warning"></i>Needs you</h3><span class="badge bg-yellow-lt ms-2" id="todoN"></span></div><div class="card-body py-2" id="todo" style="max-height:330px;overflow:auto"></div></div></div>
+  <div class="col-lg-7"><div class="card"><div class="card-header"><h3 class="card-title">Activity calendar</h3><div class="card-actions legend-row" id="heatLegend"></div></div><div class="card-body"><div id="cHeat" style="height:210px"></div></div></div></div>
+  <div class="col-lg-5"><div class="card"><div class="card-header"><h3 class="card-title">Active days</h3><div class="card-actions text-secondary small">Click a row</div></div><div class="table-responsive" style="max-height:290px"><table class="table table-vcenter card-table table-sm" id="tDays"></table></div></div></div>
+  <div class="col-12"><div class="card"><div class="card-header"><h3 class="card-title">Pipeline</h3><div class="card-actions text-secondary small">All time, from listings read to offers</div></div><div class="card-body"><div class="row g-3" id="funnel"></div></div></div></div>
+ </div>
+</section>
+
+<section class="view" id="v-day">
+ <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <div class="me-auto"><div class="page-pretitle">Day view</div><h2 class="page-title mb-0" id="dayTitle"></h2></div>
+  <button class="btn btn-icon" id="dayPrev" title="Previous day"><i class="ti ti-chevron-left"></i></button>
+  <input type="date" class="form-control" id="dayPick" style="width:170px">
+  <button class="btn btn-icon" id="dayNext" title="Next day"><i class="ti ti-chevron-right"></i></button>
+  <button class="btn" id="dayToday">Today</button>
+  <button class="btn" id="dayLast" title="Most recent day with activity"><i class="ti ti-history me-1"></i>Last active day</button>
+ </div>
+ <div class="row row-cards" id="dayStats"></div>
+ <div class="row row-cards mt-0" id="dayBody"></div>
+</section>
+
+<section class="view" id="v-linkedin">
+ <div class="row row-deck row-cards">
+  <div class="col-lg-8"><div class="card"><div class="card-header"><h3 class="card-title">Listings handled per day</h3></div><div class="card-body"><div id="cApps" style="height:270px"></div></div></div></div>
+  <div class="col-lg-4"><div class="card"><div class="card-header"><h3 class="card-title">Why listings were skipped</h3></div><div class="card-body"><div id="cSkip" style="height:270px"></div></div></div></div>
+  <div class="col-12"><div class="card"><div class="card-header flex-wrap gap-2"><h3 class="card-title me-auto">All listings <span class="badge bg-secondary-lt ms-1" id="appsN"></span></h3>
+   <div class="btn-group" id="fApps"><button class="btn btn-sm active" data-f="">All</button><button class="btn btn-sm" data-f="Sent">Applied</button><button class="btn btn-sm" data-f="Needs Firas">Needs you</button><button class="btn btn-sm" data-f="Skipped">Skipped</button><button class="btn btn-sm" data-f="Interview">Interview</button><button class="btn btn-sm" data-f="Rejected">Rejected</button></div>
+   <div class="input-icon" style="width:240px"><span class="input-icon-addon"><i class="ti ti-search"></i></span><input class="form-control form-control-sm" placeholder="Company, role or city" id="qApps"></div></div>
+   <div class="table-responsive" style="max-height:560px"><table class="table table-vcenter card-table table-sm" id="tApps"></table></div></div></div>
+  <div class="col-lg-5"><div class="card"><div class="card-header"><h3 class="card-title">Applications by city</h3></div><div class="card-body"><div id="cCity" style="height:300px"></div></div></div></div>
+  <div class="col-lg-7"><div class="card"><div class="card-header"><h3 class="card-title">Connection requests</h3></div><div class="table-responsive" style="max-height:360px"><table class="table table-vcenter card-table table-sm" id="tConns"></table></div></div></div>
+ </div>
+</section>
+
+<section class="view" id="v-email">
+ <div class="alert alert-info" id="emailNote"></div>
+ <div class="row row-deck row-cards">
+  <div class="col-lg-8"><div class="card"><div class="card-header"><h3 class="card-title">Leads found and emails per day</h3></div><div class="card-body"><div id="cN8n" style="height:270px"></div></div></div></div>
+  <div class="col-lg-4"><div class="card"><div class="card-header"><h3 class="card-title">Companies by stage</h3></div><div class="card-body"><div id="cStage" style="height:270px"></div></div></div></div>
+  <div class="col-12"><div class="card"><div class="card-header"><h3 class="card-title">Outreach queue and history</h3></div><div class="table-responsive"><table class="table table-vcenter card-table table-sm" id="tOut"></table></div></div></div>
+ </div>
+</section>
+
+<section class="view" id="v-inbox">
+ <div class="row row-deck row-cards">
+  <div class="col-lg-8"><div class="card"><div class="card-header"><h3 class="card-title">Job emails per day</h3></div><div class="card-body"><div id="cMail" style="height:270px"></div></div></div></div>
+  <div class="col-lg-4"><div class="card"><div class="card-header"><h3 class="card-title">How the sorter works</h3></div><div class="card-body small text-secondary">
+   <p class="mb-2"><span class="dot" style="background:#2fb344"></span><b class="text-reset">Interview</b> and <span class="dot" style="background:#f59f00"></span><b class="text-reset">Action needed</b> stay in your inbox, starred.</p>
+   <p class="mb-2"><span class="dot" style="background:#d63939"></span><b class="text-reset">Rejected</b> and <span class="dot" style="background:#8592a3"></span><b class="text-reset">Confirmations</b> are archived only when the AI is 90% sure, there are no interview words, and the sender is automatic.</p>
+   <p class="mb-0">Everything stays under the Jobs labels in Gmail. Nothing is deleted.</p></div></div></div>
+  <div class="col-12"><div class="card"><div class="card-header flex-wrap gap-2"><h3 class="card-title me-auto">Sorted emails</h3>
+   <div class="btn-group" id="fMail"><button class="btn btn-sm active" data-f="">All</button><button class="btn btn-sm" data-f="interview">Interview</button><button class="btn btn-sm" data-f="action">Action</button><button class="btn btn-sm" data-f="rejected">Rejected</button><button class="btn btn-sm" data-f="received">Confirmations</button></div></div>
+   <div class="table-responsive" style="max-height:560px"><table class="table table-vcenter card-table table-sm" id="tMail"></table></div></div></div>
+ </div>
+</section>
+
+<section class="view" id="v-automation">
+ <div class="row row-deck row-cards">
+  <div class="col-lg-6"><div class="card"><div class="card-header"><h3 class="card-title">Time saved</h3><div class="card-actions text-secondary small">Estimate, minutes per item</div></div><div class="table-responsive"><table class="table table-vcenter card-table" id="tSaved"></table></div></div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-header"><h3 class="card-title">Workflows</h3></div><div class="table-responsive"><table class="table table-vcenter card-table" id="tWf"></table></div></div></div>
+  <div class="col-12"><div class="card"><div class="card-header"><h3 class="card-title">Failed runs</h3><div class="card-actions text-secondary small">Each failure also sends you an email</div></div><div class="table-responsive"><table class="table table-vcenter card-table" id="tErr"></table></div></div></div>
+ </div>
+</section>
+
+</div></div></div></div>
+
+<script>
+// One colour per kind of thing, used everywhere on the page
+var K={app:'#4299e1',cold:'#f76707',conn:'#ae3ec9',skip:'#5b6578',lead:'#0ca678',interview:'#2fb344',action:'#f59f00',rejected:'#d63939',received:'#8592a3',other:'#4b5563'};
+var STATUS={Sent:K.app,Interview:K.interview,Offer:'#e83e8c',Rejected:K.rejected,'Needs Firas':K.action,Skipped:K.skip};
+var MAILN={interview:'Interview',action:'Action needed',rejected:'Rejected',received:'Confirmation',job_other:'Other job mail'};
+var MAILC={interview:K.interview,action:K.action,rejected:K.rejected,received:K.received,job_other:K.other};
+var MIN={apply:20,screen:3,conn:2,email:15,lead:5,mail:0.5};
+var SEND_START='2027-01-04';
+var D=null,RANGE=14,CH={},DAY=null,APPF='',MAILF='';
+
+function iso(dt){return new Date(dt.getTime()-dt.getTimezoneOffset()*6e4).toISOString().slice(0,10)}
+function today(){return iso(new Date())}
+function shift(d,n){var x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return iso(x)}
+function daysBack(n){var t=today(),o=[];for(var i=n-1;i>=0;i--)o.push(shift(t,-i));return o}
+function nice(d){return d?new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}):''}
+function longDay(d){return new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function cnt(rows,key,days,flt){var m={};days.forEach(function(d){m[d]=0});rows.forEach(function(r){if(flt&&!flt(r))return;var d=key(r);if(d in m)m[d]++});return days.map(function(d){return m[d]})}
+function by(rows,f){var m={};rows.forEach(function(r){var k=f(r)||'Unknown';m[k]=(m[k]||0)+1});return m}
+function badge(t,c){return '<span class="badge" style="background:'+c+'26;color:'+c+'">'+esc(t)+'</span>'}
+function link(u,t){return u?'<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(t)+' <i class="ti ti-external-link small"></i></a>':esc(t)}
+function city(l){l=(l||'').replace(/\(.*?\)/g,'').split(/,|·/)[0].trim();return l&&!/not shown|^eu$|european union/i.test(l)?l:'Remote / not stated'}
+function empty(n,txt){return '<tr><td colspan="'+n+'" class="empty-note">'+txt+'</td></tr>'}
+function dayLink(d){return d?'<a href="#day/'+d+'" class="text-reset text-nowrap">'+nice(d)+'</a>':''}
+
+function S(){var a=D.apps,mail=D.mail;
+ return {apps:a,applied:a.filter(function(x){return /Sent|Interview|Rejected|Offer/.test(x.status)}),skipped:a.filter(function(x){return x.status==='Skipped'}),needs:a.filter(function(x){return x.status==='Needs Firas'&&!coveredByEmail(x)}),
+ conns:D.conns,comps:D.companies,leads:D.companies.filter(function(c){return c.addedBy==='n8n lead finder'}),
+ sent:D.outreach.filter(function(o){return /Sent|Replied|Bounced/.test(o.status)}),queued:D.outreach.filter(function(o){return o.status==='Queued'||o.status==='Scheduled'}),
+ mail:mail,answers:mail.filter(function(m){return /interview|action|rejected/.test(m.category)}),interviews:mail.filter(function(m){return m.category==='interview'}),
+ rejections:mail.filter(function(m){return m.category==='rejected'}),actions:mail.filter(function(m){return m.category==='action'}),errors:D.errors||[]}}
+
+function key1(n){return String(n||'').toLowerCase().split(/[|,(]/)[0].replace(/\b(gmbh|sas|ltd|inc|bv|ag)\b/g,'').trim()}
+function coveredByEmail(a){var k=key1(a.company);return !!k&&D.outreach.some(function(o){return key1(o.company)===k})}
+function merge(a,b){var o=Object.assign({},a);for(var k in b){var v=b[k];if(v&&typeof v==='object'&&!Array.isArray(v)&&o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k]))o[k]=merge(o[k],v);else o[k]=v}return o}
+function apex(id,opt){if(CH[id]){CH[id].destroy();delete CH[id]}var el=document.getElementById(id);if(!el)return;
+ var base={chart:{background:'transparent',foreColor:'#9ba9be',fontFamily:'inherit',toolbar:{show:false},animations:{enabled:false},zoom:{enabled:false}},theme:{mode:'dark'},
+  grid:{borderColor:'rgba(255,255,255,.06)',strokeDashArray:4,padding:{left:6,right:6}},dataLabels:{enabled:false},legend:{position:'top',horizontalAlign:'left',fontSize:'13px',markers:{size:6}},tooltip:{theme:'dark'}};
+ CH[id]=new ApexCharts(el,merge(base,opt));CH[id].render()}
+function xdays(days){return{categories:days.map(function(d){return nice(d).replace(/^\w+ /,'')}),labels:{rotate:0,hideOverlappingLabels:true},axisBorder:{show:false},axisTicks:{show:false},tooltip:{enabled:false}}}
+function cols(id,days,series,colors){apex(id,{chart:{type:'bar',stacked:true,height:'100%',events:{dataPointSelection:function(e,c,cfg){openDay(days[cfg.dataPointIndex])}}},
+ plotOptions:{bar:{columnWidth:'55%',borderRadius:3,borderRadiusApplication:'end',borderRadiusWhenStacked:'last'}},series:series,colors:colors,xaxis:xdays(days),
+ yaxis:{min:0,forceNiceScale:true,labels:{formatter:function(v){return Math.round(v)}}},tooltip:{shared:true,intersect:false,x:{formatter:function(v,o){return longDay(days[o.dataPointIndex])}}}})}
+function hbars(id,m,color,max){var ks=Object.keys(m).sort(function(a,b){return m[b]-m[a]}).slice(0,max||10);apex(id,{chart:{type:'bar',height:'100%'},series:[{name:'Listings',data:ks.map(function(k){return m[k]})}],colors:[color],
+ plotOptions:{bar:{horizontal:true,barHeight:'55%',borderRadius:3}},dataLabels:{enabled:true,style:{fontSize:'12px'}},xaxis:{categories:ks},yaxis:{labels:{maxWidth:200}},legend:{show:false},grid:{xaxis:{lines:{show:false}}}})}
+function spark(id,vals,color){apex(id,{chart:{type:'bar',height:40,sparkline:{enabled:true}},series:[{name:'',data:vals}],colors:[color],plotOptions:{bar:{columnWidth:'70%',borderRadius:1}},tooltip:{enabled:false}})}
+
+// ---------------- Overview ----------------
+function renderOverview(){var s=S(),days=daysBack(RANGE),d14=daysBack(14),wk=daysBack(7),t=today();
+ var in7=function(rows,f){return rows.filter(function(r){return wk.indexOf(f(r))>=0}).length};
+ var needsN=s.actions.length+s.interviews.length+s.needs.length;
+ var sentAll=s.applied.length+s.sent.length;
+ var big=[
+  {l:'Sent',icon:'ti-send',c:K.app,v:sentAll,sub:s.applied.length+' applications · '+s.sent.length+' cold emails',sp:cnt(s.applied,function(a){return a.d},d14).map(function(v,i){return v+cnt(s.sent,function(o){return o.sent},d14)[i]}),go:'#linkedin'},
+  {l:'Interviews',icon:'ti-calendar-user',c:K.interview,v:s.interviews.length+s.apps.filter(function(a){return a.status==='Interview'}).length,sub:s.interviews.length?'latest '+nice(s.interviews[s.interviews.length-1].d):'none yet',sp:cnt(s.interviews,function(m){return m.d},d14),go:'#inbox/interview'},
+  {l:'Rejections',icon:'ti-circle-x',c:K.rejected,v:s.rejections.length+s.apps.filter(function(a){return a.status==='Rejected'}).length,sub:s.rejections.length?'latest '+nice(s.rejections[s.rejections.length-1].d):'none yet',sp:cnt(s.rejections,function(m){return m.d},d14),go:'#inbox/rejected'},
+  {l:'Needs you',icon:'ti-hand-finger',c:K.action,v:needsN,sub:needsN?'see the list below':'nothing waiting',sp:null,go:'#overview'}];
+ document.getElementById('kpis').innerHTML=big.map(function(c,i){return '<div class="col-6 col-lg-3"><a class="card card-link kpi-big text-reset text-decoration-none" style="--c:'+c.c+'" href="'+c.go+'"><div class="card-body">'+
+  '<div class="d-flex align-items-center mb-2"><i class="ti '+c.icon+' me-2" style="color:'+c.c+'"></i><span class="lbl">'+c.l+'</span></div>'+
+  '<div class="num">'+c.v+'</div><div class="text-secondary small mt-1">'+c.sub+'</div>'+(c.sp?'<div class="spark" id="sp'+i+'"></div>':'<div style="height:40px"></div>')+'</div></a></div>'}).join('');
+ big.forEach(function(c,i){if(c.sp)spark('sp'+i,c.sp,c.c)});
+ var mins=s.applied.length*MIN.apply+s.skipped.length*MIN.screen+s.conns.length*MIN.conn+s.sent.length*MIN.email+s.leads.length*MIN.lead+s.mail.length*MIN.mail;
+ var mini=[['ti-list-search','Listings read',s.apps.length,in7(s.apps,function(a){return a.d})+' this week',K.skip],['ti-user-plus','Connection requests',s.conns.length,s.conns.filter(function(c){return c.status==='Accepted'}).length+' accepted',K.conn],
+  ['ti-mail-forward','Cold emails queued',s.queued.length,'n8n sends from '+nice(SEND_START),K.cold],['ti-clock-hour-4','Time saved',(mins/60).toFixed(1)+' h','estimate',K.lead],
+  [s.errors.length?'ti-alert-triangle':'ti-circle-check','Automations',s.errors.length?s.errors.length+' failed':'Healthy',s.errors.length?'last: '+esc(s.errors[s.errors.length-1].workflow):'no failed runs',s.errors.length?K.rejected:K.interview]];
+ document.getElementById('mini').innerHTML=mini.map(function(m){return '<div><div class="text-secondary small"><i class="ti '+m[0]+' me-1" style="color:'+m[4]+'"></i>'+m[1]+'</div><div class="v">'+m[2]+'</div><div class="text-secondary small">'+m[3]+'</div></div>'}).join('');
+ // main chart: what went out vs what came back
+ var A=cnt(s.applied,function(a){return a.d},days),C=cnt(s.sent,function(o){return o.sent},days),I=cnt(s.interviews,function(m){return m.d},days),R=cnt(s.rejections,function(m){return m.d},days),Ac=cnt(s.actions,function(m){return m.d},days);
+ apex('cSent',{chart:{type:'bar',stacked:true,height:'100%',events:{dataPointSelection:function(e,c,cfg){openDay(days[cfg.dataPointIndex])}}},
+  series:[{name:'Applications',group:'out',data:A},{name:'Cold emails',group:'out',data:C},{name:'Interviews',group:'in',data:I},{name:'Action needed',group:'in',data:Ac},{name:'Rejections',group:'in',data:R}],
+  colors:[K.app,K.cold,K.interview,K.action,K.rejected],legend:{show:false},plotOptions:{bar:{columnWidth:'65%',borderRadius:3,borderRadiusApplication:'end',borderRadiusWhenStacked:'last'}},xaxis:xdays(days),
+  yaxis:{min:0,forceNiceScale:true,labels:{formatter:function(v){return Math.round(v)}}},tooltip:{shared:true,intersect:false,x:{formatter:function(v,o){return longDay(days[o.dataPointIndex])}}}});
+ document.getElementById('sentLegend').innerHTML=[['Applications',K.app],['Cold emails',K.cold],['Interviews',K.interview],['Action needed',K.action],['Rejections',K.rejected]].map(function(x){return '<span><span class="dot" style="background:'+x[1]+'"></span>'+x[0]+'</span>'}).join('')+'<span class="ms-2">left bar: what you sent · right bar: what came back</span>';
+ // needs you
+ var T=[];s.interviews.forEach(function(m){T.push({d:m.d,c:K.interview,i:'ti-calendar-user',t:'Interview: '+esc(m.company||m.from),m:esc(m.subject),h:'#day/'+m.d})});
+ s.actions.forEach(function(m){T.push({d:m.d,c:K.action,i:'ti-mail-exclamation',t:'Reply needed: '+esc(m.company||m.from),m:esc(m.subject),h:'#day/'+m.d})});
+ s.needs.forEach(function(a){T.push({d:a.d,c:K.action,i:'ti-hand-stop',t:'Application waiting for you: '+esc(a.company),m:esc(a.notes||a.role),h:a.link||'#day/'+a.d,ext:!!a.link})});
+ T.sort(function(a,b){return(b.d||'').localeCompare(a.d||'')});
+ document.getElementById('todoN').textContent=T.length;
+ document.getElementById('todo').innerHTML=T.length?T.map(function(x){return '<a class="todo-item text-reset text-decoration-none" href="'+x.h+'"'+(x.ext?' target="_blank" rel="noopener"':'')+'><span class="avatar avatar-sm" style="background:'+x.c+'26;color:'+x.c+'"><i class="ti '+x.i+'"></i></span><div class="flex-fill" style="min-width:0"><div class="fw-medium">'+x.t+'</div><div class="text-secondary small text-truncate">'+x.m+'</div></div><div class="text-secondary small text-nowrap">'+nice(x.d)+'</div></a>'}).join(''):'<div class="empty-note px-0"><i class="ti ti-mood-check me-1"></i>Nothing waiting. Interviews and emails that need a reply will show up here.</div>';
+ // calendar
+ var weeks=17,t0=shift(t,-(weeks*7-1)),st=new Date(t0+'T12:00:00');t0=shift(t0,-((st.getDay()+6)%7));
+ var tot={};[s.applied.map(function(a){return a.d}),s.conns.map(function(c){return c.d}),s.sent.map(function(o){return o.sent}),s.answers.map(function(m){return m.d})].forEach(function(arr){arr.forEach(function(d){if(d)tot[d]=(tot[d]||0)+1})});
+ var names=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],ser=names.map(function(n,wd){var data=[];for(var w=0;w<weeks+1;w++){var d=shift(t0,w*7+wd);data.push({x:'w'+w,y:d>t?-1:(tot[d]||0),d:d})}return{name:n,data:data}}).reverse();
+ var ranges=[{from:-1,to:-1,color:'#151a23',name:'future'},{from:0,to:0,color:'#222a38',name:'0'},{from:1,to:4,color:'#1d4f91',name:'1-4'},{from:5,to:14,color:'#2f74d0',name:'5-14'},{from:15,to:29,color:'#5aa0f2',name:'15-29'},{from:30,to:9999,color:'#a3cdfb',name:'30+'}];
+ document.getElementById('heatLegend').innerHTML='Less '+ranges.slice(1).map(function(r){return '<span title="'+r.name+' actions" style="display:inline-block;width:12px;height:12px;border-radius:3px;background:'+r.color+'"></span>'}).join('')+' More';
+ apex('cHeat',{chart:{type:'heatmap',height:'100%',events:{dataPointSelection:function(e,c,cfg){var p=ser[cfg.seriesIndex].data[cfg.dataPointIndex];if(p&&p.y>=0)openDay(p.d)}}},series:ser,legend:{show:false},
+  plotOptions:{heatmap:{radius:3,enableShades:false,colorScale:{ranges:ranges}}},stroke:{width:3,colors:['#1a1f2b']},
+  xaxis:{labels:{show:false},axisTicks:{show:false},axisBorder:{show:false},tooltip:{enabled:false}},yaxis:{labels:{style:{fontSize:'11px'}}},
+  tooltip:{custom:function(o){var p=ser[o.seriesIndex].data[o.dataPointIndex];return '<div class="px-2 py-1 small">'+longDay(p.d)+'<br><b>'+(p.y<0?0:p.y)+'</b> actions</div>'}}});
+ // active days
+ var dset={};[s.apps.map(function(a){return a.d}),s.conns.map(function(c){return c.d}),s.sent.map(function(o){return o.sent}),s.mail.map(function(m){return m.d})].forEach(function(arr){arr.forEach(function(d){if(d)dset[d]=1})});
+ var act=Object.keys(dset).sort().reverse().slice(0,30),on=function(rows,f,d){return rows.filter(function(r){return f(r)===d}).length},z=function(v,c){return v?'<span class="fw-bold" style="color:'+c+'">'+v+'</span>':'<span class="text-secondary">·</span>'};
+ document.getElementById('tDays').innerHTML='<thead><tr><th>Day</th><th class="text-end">Applied</th><th class="text-end">Cold email</th><th class="text-end">Connect</th><th class="text-end">Answers</th><th class="text-end">Confirmed</th><th></th></tr></thead><tbody>'+
+  (act.length?act.map(function(d){return '<tr class="clickable" data-day="'+d+'"><td class="text-nowrap">'+nice(d)+'</td><td class="text-end">'+z(on(s.applied,function(x){return x.d},d),K.app)+'</td><td class="text-end">'+z(on(s.sent,function(x){return x.sent},d),K.cold)+'</td><td class="text-end">'+z(on(s.conns,function(x){return x.d},d),K.conn)+'</td><td class="text-end">'+z(on(s.answers,function(x){return x.d},d),K.interview)+'</td><td class="text-end">'+z(s.mail.filter(function(m){return m.d===d&&m.category==='received'}).length,K.received)+'</td><td class="text-end text-secondary"><i class="ti ti-chevron-right"></i></td></tr>'}).join(''):empty(7,'No activity yet.'))+'</tbody>';
+ document.querySelectorAll('#tDays [data-day]').forEach(function(tr){tr.onclick=function(){openDay(tr.dataset.day)}});
+ // pipeline steps
+ var F=[['ti-list-search','Listings read',s.apps.length,K.skip],['ti-send','Applied',s.applied.length,K.app],['ti-mail-forward','Cold emails sent',s.sent.length,K.cold],['ti-message-reply','Answers',s.answers.length,K.action],['ti-calendar-user','Interviews',s.interviews.length,K.interview],['ti-trophy','Offers',s.apps.filter(function(a){return a.status==='Offer'}).length,'#e83e8c']];
+ var top=Math.max(1,F[0][2]);
+ document.getElementById('funnel').innerHTML=F.map(function(f,i){var pct=i===0?'':(F[i-1][2]?Math.round(100*f[2]/Math.max(1,(i===2?s.apps.length:F[i-1][2])))+'%':'');
+  return '<div class="col-6 col-md-4 col-xl-2"><div class="text-secondary small mb-1"><i class="ti '+f[0]+' me-1" style="color:'+f[3]+'"></i>'+f[1]+'</div><div class="h2 mb-1">'+f[2]+'</div><div class="progress progress-sm"><div class="progress-bar" style="width:'+Math.max(f[2]?3:0,100*f[2]/top)+'%;background:'+f[3]+'"></div></div></div>'}).join('');
+}
+
+// ---------------- Day ----------------
+function openDay(d){location.hash='#day/'+d}
+function lastActive(){var s=S(),all=[].concat(s.apps.map(function(a){return a.d}),s.conns.map(function(c){return c.d}),s.sent.map(function(o){return o.sent}),s.mail.map(function(m){return m.d})).filter(Boolean).sort();return all[all.length-1]||today()}
+function renderDay(d){DAY=d=d||today();var s=S();document.getElementById('dayPick').value=d;document.getElementById('dayTitle').textContent=longDay(d);
+ document.getElementById('dayNext').disabled=d>=today();
+ var A=s.applied.filter(function(a){return a.d===d}),K2=s.skipped.filter(function(a){return a.d===d}),N=s.needs.filter(function(a){return a.d===d}),C=s.conns.filter(function(c){return c.d===d}),
+ E=D.outreach.filter(function(o){return o.sent===d}),Q=D.outreach.filter(function(o){return o.sched===d&&!o.sent}),Ans=s.answers.filter(function(m){return m.d===d}),Conf=s.mail.filter(function(m){return m.d===d&&!/interview|action|rejected/.test(m.category)}),R=s.errors.filter(function(e){return e.d===d}),L=s.leads.filter(function(c){return c.d===d});
+ var st=[['ti-send','Applied',A.length,K.app],['ti-mail-forward','Cold emails',E.length,K.cold],['ti-user-plus','Connections',C.length,K.conn],['ti-message-reply','Answers',Ans.length,K.interview],['ti-list-search','Read, skipped',K2.length,K.skip],['ti-search','Leads found',L.length,K.lead]];
+ document.getElementById('dayStats').innerHTML=st.map(function(x){return '<div class="col-6 col-md-4 col-xl-2"><div class="card card-sm stat-tile"><div class="card-body d-flex align-items-center"><span class="avatar me-3" style="background:'+x[3]+'26;color:'+x[3]+'"><i class="ti '+x[0]+'"></i></span><div><div class="h2 mb-0">'+x[2]+'</div><div class="text-secondary small lbl">'+x[1]+'</div></div></div></div></div>'}).join('');
+ var total=A.length+K2.length+C.length+E.length+Q.length+Ans.length+Conf.length+R.length+L.length+N.length;
+ if(!total){var la=lastActive();document.getElementById('dayBody').innerHTML='<div class="col-12"><div class="card"><div class="empty"><div class="empty-icon"><i class="ti ti-calendar-off" style="font-size:2.5rem"></i></div><p class="empty-title">Nothing happened on this day</p><p class="empty-subtitle text-secondary">No applications, emails or connection requests were logged.</p><div class="empty-action"><a class="btn btn-primary" href="#day/'+la+'"><i class="ti ti-history me-1"></i>Go to '+nice(la)+'</a></div></div></div></div>';return}
+ var tbl=function(head,rows,n,txt){return '<div class="table-responsive"><table class="table table-vcenter card-table table-sm"><thead><tr>'+head.map(function(h){return '<th>'+h+'</th>'}).join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):empty(n,txt))+'</tbody></table></div>'};
+ var card=function(title,icon,color,body,count,w){return '<div class="col-lg-'+(w||12)+'"><div class="card"><div class="card-header"><h3 class="card-title"><i class="ti '+icon+' me-2" style="color:'+color+'"></i>'+title+' <span class="badge bg-secondary-lt ms-1">'+count+'</span></h3></div>'+body+'</div></div>'};
+ var fold=function(title,icon,color,body,count){return '<div class="col-12"><details class="card"><summary class="card-header"><h3 class="card-title"><i class="ti ti-chevron-right chev me-2"></i><i class="ti '+icon+' me-2" style="color:'+color+'"></i>'+title+' <span class="badge bg-secondary-lt ms-1">'+count+'</span></h3><span class="ms-auto text-secondary small">Click to show</span></summary>'+body+'</details></div>'};
+ var html='';
+ if(N.length)html+=card('Waiting for you','ti-hand-stop',K.action,tbl(['Company','Role','What is needed'],N.map(function(a){return '<tr><td class="fw-bold">'+esc(a.company)+'</td><td>'+link(a.link,a.role)+'</td><td>'+esc(a.notes)+'</td></tr>'}),3,''),N.length);
+ if(Ans.length)html+=card('Answers from companies','ti-message-reply',K.interview,tbl(['Type','Company','Subject','From'],Ans.map(function(m){return '<tr><td>'+badge(MAILN[m.category],MAILC[m.category])+'</td><td class="fw-bold">'+esc(m.company)+'</td><td class="trunc" title="'+esc(m.subject)+'">'+esc(m.subject)+'</td><td class="text-secondary">'+esc(m.from)+'</td></tr>'}),4,''),Ans.length);
+ html+=card('Applications sent','ti-send',K.app,tbl(['Company','Role','Location','Channel','Notes'],A.map(function(a){return '<tr><td class="fw-bold">'+esc(a.company)+'</td><td>'+link(a.link,a.role)+'</td><td class="text-secondary">'+esc(a.loc)+'</td><td class="text-secondary">'+esc(a.channel)+'</td><td class="trunc text-secondary" title="'+esc(a.notes)+'">'+esc(a.notes)+'</td></tr>'}),5,'No applications this day.'),A.length);
+ if(C.length)html+=card('Connection requests','ti-user-plus',K.conn,tbl(['Name','Title','Company','Status'],C.map(function(c){return '<tr><td>'+link(c.profile,c.name)+'</td><td class="text-secondary trunc">'+esc(c.title)+'</td><td>'+esc(c.company)+'</td><td>'+badge(c.status,c.status==='Accepted'?K.interview:K.conn)+'</td></tr>'}),4,''),C.length,6);
+ if(E.length||Q.length)html+=card('Cold emails','ti-mail-forward',K.cold,tbl(['Company','To','Subject','Status'],E.concat(Q).map(function(o){var pending=!o.sent,label=pending?(o.sched<SEND_START?'Queued, sends from '+nice(SEND_START):'Queued for this day'):o.status;return '<tr><td class="fw-bold">'+esc(o.company)+'</td><td class="text-secondary">'+esc(o.to)+'</td><td class="trunc">'+esc(o.subject)+'</td><td>'+badge(label,pending?K.action:K.cold)+'</td></tr>'}),4,''),E.length+Q.length,C.length?6:12);
+ if(R.length)html+=card('Failed runs','ti-alert-triangle',K.rejected,tbl(['Time','Workflow','Node','Message'],R.map(function(e){return '<tr><td>'+esc((e.ts||'').slice(11,16))+'</td><td>'+esc(e.workflow)+'</td><td>'+esc(e.node)+'</td><td class="text-secondary">'+esc(e.message)+'</td></tr>'}),4,''),R.length);
+ if(Conf.length)html+=fold('Confirmations received','ti-mail-check',K.received,tbl(['Company','Subject','From','Inbox'],Conf.map(function(m){return '<tr><td class="fw-bold">'+esc(m.company)+'</td><td class="trunc" title="'+esc(m.subject)+'">'+esc(m.subject)+'</td><td class="text-secondary">'+esc(m.from)+'</td><td class="text-secondary small">'+(m.archived?'archived':'kept in inbox'+(m.kept?' ('+esc(m.kept)+')':''))+'</td></tr>'}),4,''),Conf.length);
+ if(K2.length)html+=fold('Listings read and skipped','ti-list-search',K.skip,tbl(['Company','Role','Reason','Details'],K2.map(function(a){return '<tr><td>'+esc(a.company)+'</td><td>'+link(a.link,a.role)+'</td><td>'+badge(a.reason,'#9ba9be')+'</td><td class="trunc text-secondary" title="'+esc(a.notes)+'">'+esc(a.notes)+'</td></tr>'}),4,''),K2.length);
+ document.getElementById('dayBody').innerHTML=html;
+}
+
+// ---------------- LinkedIn ----------------
+function renderLinkedIn(){var s=S(),days=daysBack(RANGE);
+ cols('cApps',days,[{name:'Applied',data:cnt(s.applied,function(a){return a.d},days)},{name:'Needs you',data:cnt(s.needs,function(a){return a.d},days)},{name:'Read and skipped',data:cnt(s.skipped,function(a){return a.d},days)}],[K.app,K.action,K.skip]);
+ hbars('cSkip',by(s.skipped,function(a){return a.reason}),'#7b879b');
+ hbars('cCity',by(s.applied,function(a){return city(a.loc)}),K.app,10);
+ drawApps();
+ document.getElementById('tConns').innerHTML='<thead><tr><th>Sent</th><th>Name</th><th>Company</th><th>Title</th><th>Status</th></tr></thead><tbody>'+(s.conns.length?s.conns.slice().sort(function(a,b){return(b.d||'').localeCompare(a.d||'')}).map(function(c){return '<tr><td>'+dayLink(c.d)+'</td><td>'+link(c.profile,c.name)+'</td><td class="fw-bold">'+esc(c.company)+'</td><td class="text-secondary trunc" title="'+esc(c.title)+'">'+esc(c.title)+'</td><td>'+badge(c.status,c.status==='Accepted'?K.interview:c.status==='Ignored'?K.skip:K.conn)+'</td></tr>'}).join(''):empty(5,'No connection requests yet.'))+'</tbody>';
+}
+function drawApps(){if(!D)return;var q=(document.getElementById('qApps').value||'').toLowerCase();
+ var rows=D.apps.filter(function(a){return(!APPF||a.status===APPF)&&(!q||(a.company+' '+a.role+' '+a.loc).toLowerCase().indexOf(q)>=0)}).sort(function(a,b){return(b.d||'').localeCompare(a.d||'')||b.id-a.id});
+ document.getElementById('appsN').textContent=rows.length;
+ document.getElementById('tApps').innerHTML='<thead><tr><th>Date</th><th>Company</th><th>Role</th><th>Location</th><th>Status</th><th>Reason or notes</th></tr></thead><tbody>'+(rows.length?rows.map(function(a){return '<tr><td>'+dayLink(a.d)+'</td><td class="fw-bold">'+esc(a.company)+'</td><td>'+link(a.link,a.role)+'</td><td class="text-secondary">'+esc(a.loc)+'</td><td>'+badge(a.status==='Sent'?'Applied':a.status==='Needs Firas'?'Needs you':a.status,STATUS[a.status]||K.skip)+'</td><td class="trunc text-secondary" title="'+esc(a.notes)+'">'+(a.reason?'<span class="text-reset">'+esc(a.reason)+'</span> · ':'')+esc(a.notes)+'</td></tr>'}).join(''):empty(6,'No listings match.'))+'</tbody>'}
+
+// ---------------- Cold email ----------------
+function renderEmail(){var s=S(),days=daysBack(RANGE);
+ document.getElementById('emailNote').innerHTML='<i class="ti ti-info-circle me-2"></i>n8n sends one email at a time on weekdays, 08:00 to 17:00 Tunis time, starting '+longDay(SEND_START)+', within a daily cap that grows each week. '+s.queued.length+' emails are queued.';
+ cols('cN8n',days,[{name:'Leads found',data:cnt(s.leads,function(c){return c.d},days)},{name:'Emails sent',data:cnt(s.sent,function(o){return o.sent},days)}],[K.lead,K.cold]);
+ hbars('cStage',by(s.comps,function(c){return c.status}),K.lead);
+ var O=D.outreach.slice().sort(function(a,b){return(a.sent?1:0)-(b.sent?1:0)||(a.sched||'').localeCompare(b.sched||'')});
+ var col={Sent:K.cold,Replied:K.interview,Queued:K.action,Scheduled:K.action,Failed:K.rejected,Bounced:K.rejected,Draft:K.skip};
+ document.getElementById('tOut').innerHTML='<thead><tr><th>Sends</th><th>Company</th><th>To</th><th>Subject</th><th>Status</th></tr></thead><tbody>'+(O.length?O.map(function(o){var w=o.sent||o.sched,when=o.sent?dayLink(o.sent):(o.sched<SEND_START?'from '+nice(SEND_START):dayLink(o.sched));return '<tr><td>'+when+'</td><td class="fw-bold">'+esc(o.company)+'</td><td class="text-secondary">'+esc(o.to)+'</td><td class="trunc" title="'+esc(o.subject)+'">'+esc(o.subject)+'</td><td>'+badge(o.status,col[o.status]||K.skip)+(o.error?' <i class="ti ti-info-circle text-danger" title="'+esc(o.error)+'"></i>':'')+'</td></tr>'}).join(''):empty(5,'Nothing in the queue.'))+'</tbody>';
+}
+
+// ---------------- Inbox ----------------
+function renderInbox(){var s=S(),days=daysBack(RANGE),cats=['interview','action','rejected','received'];
+ cols('cMail',days,cats.map(function(k){return{name:MAILN[k],data:cnt(s.mail,function(m){return m.d},days,function(m){return m.category===k})}}),cats.map(function(k){return MAILC[k]}));
+ document.querySelectorAll('#fMail button').forEach(function(b){b.classList.toggle('active',b.dataset.f===MAILF)});
+ var M=s.mail.filter(function(m){return !MAILF||m.category===MAILF}).sort(function(a,b){return(b.d||'').localeCompare(a.d||'')});
+ document.getElementById('tMail').innerHTML='<thead><tr><th>Date</th><th>Type</th><th>Company</th><th>Subject</th><th>From</th><th>Inbox</th></tr></thead><tbody>'+(M.length?M.map(function(m){return '<tr><td>'+dayLink(m.d)+'</td><td>'+badge(MAILN[m.category]||m.category,MAILC[m.category]||K.other)+'</td><td class="fw-bold">'+esc(m.company)+'</td><td class="trunc" title="'+esc(m.subject)+'">'+esc(m.subject)+'</td><td class="text-secondary">'+esc(m.from)+'</td><td class="text-secondary small">'+(m.archived?'archived':'kept'+(m.kept?' ('+esc(m.kept)+')':''))+'</td></tr>'}).join(''):empty(6,MAILF?'No '+MAILN[MAILF].toLowerCase()+' emails yet.':'No job emails sorted yet.'))+'</tbody>';
+}
+
+// ---------------- Automation ----------------
+function renderAutomation(){var s=S();
+ var R=[['Applications sent by Claude',s.applied.length,MIN.apply,'ti-send',K.app],['Listings read and skipped',s.skipped.length,MIN.screen,'ti-list-search',K.skip],['Connection requests',s.conns.length,MIN.conn,'ti-user-plus',K.conn],['Cold emails written and sent',s.sent.length,MIN.email,'ti-mail-forward',K.cold],['Leads researched by n8n',s.leads.length,MIN.lead,'ti-search',K.lead],['Job emails sorted',s.mail.length,MIN.mail,'ti-inbox',K.received]];
+ var tot=R.reduce(function(a,r){return a+r[1]*r[2]},0);
+ document.getElementById('tSaved').innerHTML='<thead><tr><th>Task</th><th class="text-end">Count</th><th class="text-end">Min each</th><th class="text-end">Hours</th></tr></thead><tbody>'+R.map(function(r){return '<tr><td><i class="ti '+r[3]+' me-2" style="color:'+r[4]+'"></i>'+r[0]+'</td><td class="text-end">'+r[1]+'</td><td class="text-end text-secondary">'+r[2]+'</td><td class="text-end fw-bold">'+(r[1]*r[2]/60).toFixed(1)+'</td></tr>'}).join('')+'<tr><td class="fw-bold">Total</td><td></td><td></td><td class="text-end fw-bold">'+(tot/60).toFixed(1)+' h</td></tr></tbody>';
+ var W=[['Job Search · Pipeline','Finds leads, writes and sends cold emails, tracks replies','JCdwadXjQv40U31n'],['Mail Sorter · Classify','Sorts job emails in Gmail, one AI call per batch','XcwAFcTDs6qsillD'],['Job Search · Dashboard','Serves this page and its data','xnNroP3jtKW7rRXY'],['Alerts · Workflow errors','Logs failed runs and emails you','bEj9AjWm5VIklX2D']];
+ document.getElementById('tWf').innerHTML='<thead><tr><th>Workflow</th><th>What it does</th><th>Status</th></tr></thead><tbody>'+W.map(function(w){var n=s.errors.filter(function(e){return e.workflow===w[0]}).length;return '<tr><td><a href="https://n8n.firasridene.tech/workflow/'+w[2]+'" target="_blank" rel="noopener">'+esc(w[0])+'</a></td><td class="text-secondary">'+w[1]+'</td><td>'+badge(n?n+' failed':'Healthy',n?K.rejected:K.interview)+'</td></tr>'}).join('')+'</tbody>';
+ var E=s.errors.slice().reverse();
+ document.getElementById('tErr').innerHTML='<thead><tr><th>When</th><th>Workflow</th><th>Node</th><th>Message</th></tr></thead><tbody>'+(E.length?E.map(function(e){return '<tr><td>'+dayLink(e.d)+' <span class="text-secondary">'+esc((e.ts||'').slice(11,16))+'</span></td><td>'+esc(e.workflow)+'</td><td>'+esc(e.node)+'</td><td class="text-secondary">'+esc(e.message)+'</td></tr>'}).join(''):empty(4,'No failed runs.'))+'</tbody>';
+}
+
+// ---------------- Routing ----------------
+function route(){if(!D)return;var h=(location.hash||'#overview').slice(1).split('/'),v=h[0]||'overview';if(!document.getElementById('v-'+v))v='overview';
+ document.querySelectorAll('.view').forEach(function(s){s.classList.toggle('active',s.id==='v-'+v)});
+ document.querySelectorAll('#nav .nav-link').forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+v)});
+ document.getElementById('rangeBox').style.visibility=(v==='day'||v==='automation')?'hidden':'visible';
+ if(v==='overview')renderOverview();else if(v==='day')renderDay(h[1]||DAY||lastActive());else if(v==='linkedin')renderLinkedIn();else if(v==='email')renderEmail();
+ else if(v==='inbox'){MAILF=h[1]||'';renderInbox()}else renderAutomation()}
+window.addEventListener('hashchange',function(){route();window.scrollTo(0,0)});
+document.getElementById('range').onclick=function(e){var b=e.target.closest('button');if(!b)return;RANGE=+b.dataset.d;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('active',x===b)});route()};
+document.getElementById('fApps').onclick=function(e){var b=e.target.closest('button');if(!b)return;APPF=b.dataset.f;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('active',x===b)});drawApps()};
+document.getElementById('fMail').onclick=function(e){var b=e.target.closest('button');if(!b)return;location.hash='#inbox'+(b.dataset.f?'/'+b.dataset.f:'')};
+document.getElementById('dayPrev').onclick=function(){openDay(shift(DAY||today(),-1))};
+document.getElementById('dayNext').onclick=function(){openDay(shift(DAY||today(),1))};
+document.getElementById('dayToday').onclick=function(){openDay(today())};
+document.getElementById('dayLast').onclick=function(){openDay(lastActive())};
+document.getElementById('dayPick').onchange=function(){if(this.value)openDay(this.value)};
+document.getElementById('qApps').oninput=drawApps;
+document.addEventListener('keydown',function(e){if(!/^#day/.test(location.hash)||/INPUT|SELECT/.test(document.activeElement.tagName))return;if(e.key==='ArrowLeft')openDay(shift(DAY,-1));if(e.key==='ArrowRight'&&DAY<today())openDay(shift(DAY,1))});
+function load(){document.getElementById('upd').textContent='Updating';fetch('job-dashboard-data').then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(j){D=j;document.getElementById('loading').style.display='none';document.getElementById('upd').textContent='Updated '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});route()})
+ .catch(function(e){document.getElementById('loading').innerHTML='<i class="ti ti-alert-triangle text-danger"></i> Could not load data ('+esc(e.message)+'). Are you on Tailscale?';document.getElementById('upd').textContent='Load failed'})}
+document.getElementById('refresh').onclick=load;
+if(/[?&]blur=1/.test(location.search))document.body.classList.add('blur');
+load();setInterval(load,300000);
+</script>
+</body></html>
