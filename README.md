@@ -6,6 +6,10 @@ I'm Firas Ridene, an AI engineer from Tunis looking for a role in Europe. Applyi
 
 Portfolio: [firasridene.tech](https://firasridene.tech) · GitHub: [RideneFiras](https://github.com/RideneFiras)
 
+> **This repo is a showcase.** It holds the code, workflows and screenshots of the system. My personal information and context (application answers, writing notes, the current state of the search) live in a separate private repository.
+
+> **About the dashboard:** it is intentionally light, a single HTML file with no build step, because it runs on my home server: an old 2014 laptop (i3, 4 GB RAM) turned into a Debian box. How that server was built is in its own repo: [RideneFiras/homelab](https://github.com/RideneFiras/homelab).
+
 ![Dashboard overview](docs/img/dashboard-overview.png)
 
 ## What it does
@@ -72,7 +76,7 @@ Company names, people and email subjects are blurred (the dashboard has a `?blur
 - **Deliverability over volume.** Free Gmail, a daily cap that ramps 5, 8, 12, 15, a 6 minute gap, one email per domain, verified addresses only.
 - **Never invent.** Application answers come from a fixed answer sheet. Anything not on it is held and reported, never guessed.
 - **Human in the loop where it matters.** Applications go out on their own; messages to people and anything ambiguous wait for my OK.
-- **Boring, proven UI.** The dashboard is a single HTML file on Tabler, ApexCharts and Tabler Icons from a CDN. No build step.
+- **Boring, proven UI, sized for the hardware.** The dashboard is a single HTML file on Tabler, ApexCharts and Tabler Icons from a CDN, with no build step and no extra service, so it costs the home server almost nothing. Server setup: [homelab](https://github.com/RideneFiras/homelab).
 
 ## Repo layout
 
