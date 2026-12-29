@@ -7,7 +7,7 @@ Exported from a self-hosted n8n (v2). Credentials are referenced by id only; no 
 | `pipeline.json` | Job Search · Pipeline: lead finder, drafter, sender, reply watcher, stats endpoint, one lane each | schedules + webhook |
 | `mail-sorter-classify.json` | Classifies a batch of emails for the mail sorter (GPT-4.1 mini through OpenRouter), returns category + confidence | webhook, key-checked |
 | `dashboard.json` | Serves the dashboard page and its JSON data, refuses anything not coming over Tailscale | webhook |
-| `opportunities-checker.json` | Reads new posts from a fellowships and programs feed, checks each against a profile with Claude Haiku, saves every verdict to NocoDB, sends yes and maybe to Telegram. Put your own profile in the `Keep new posts` node | schedule, 3 times a day |
+| `opportunities-checker.json` | Reads 6 program sites, Devpost AI hackathons and the EA opportunities board, checks each post against a profile with Claude Haiku (age limits and deadlines are checked again in code), saves every verdict to NocoDB, sends the best 8 per run to Telegram. Put your own profile and birth date in the `Prepare the check` node, and the sites in `Sites to follow` | schedule, 3 times a day |
 | `telegram-assistant.agent.json` | Configuration of the n8n Agent I talk to on Telegram: instructions and its read-only tools (applications, connections, companies, outreach, opportunities, job emails) | Telegram |
 | `agent-tool-job-emails.json` | Sub-workflow the assistant calls to read the mail sorter log | called by the agent |
 | `alerts-workflow-errors.json` | Error workflow for the others: appends to a log file and emails me | error trigger |

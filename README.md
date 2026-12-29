@@ -38,7 +38,7 @@ Portfolio: [firasridene.tech](https://firasridene.tech) · GitHub: [RideneFiras]
 | **Applications** | Claude applies to posted jobs in my browser one listing at a time, on LinkedIn or on the company's own site, reads the description first, skips hard blockers, logs everything | Claude Code + Chrome |
 | **Dashboard** | One page for the whole search: what went out, what came back, what needs me, day by day | n8n webhook + Tabler + ApexCharts |
 | **Telegram assistant** | I ask it anything about the search from my phone ("who is this person who just accepted?", "did we apply to X?"). It looks the answer up in the database, read-only | n8n Agent + Claude Haiku |
-| **Opportunities checker** | Three times a day, reads new fellowship and program posts, checks each one against my profile, sends only the yes and maybe ones to Telegram | n8n + Claude Haiku |
+| **Opportunities checker** | Three times a day, reads new fellowships, programs, grants and AI hackathons from 8 sources, checks each one against my profile and age, sends the best fits to Telegram | n8n + Claude Haiku |
 | **Alerts** | Any failed workflow run is logged and emailed to me | n8n error workflow |
 
 Everything is tracked in NocoDB (self-hosted Airtable alternative) on the same server.

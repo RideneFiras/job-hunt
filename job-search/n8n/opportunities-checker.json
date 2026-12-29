@@ -1,5 +1,5 @@
 {
- "name": "Opportunities · OFY checker",
+ "name": "Opportunities · Programs checker",
  "nodes": [
   {
    "id": "854a0791-fba7-4e12-8f9e-bedaba3d11d2",
@@ -23,32 +23,34 @@
   },
   {
    "id": "ffd9d401-5d54-4847-bad7-ecfcf189bf64",
-   "name": "Read OFY feed",
+   "name": "Read feeds",
    "type": "n8n-nodes-base.rssFeedRead",
    "typeVersion": 1.1,
    "position": [
-    220,
+    400,
     0
    ],
    "parameters": {
-    "url": "https://opportunitiesforyouth.org/feed/",
+    "url": "={{ $json.url }}",
     "options": {}
    },
    "retryOnFail": true,
-   "maxTries": 4,
-   "waitBetweenTries": 5000
+   "maxTries": 2,
+   "waitBetweenTries": 3000,
+   "onError": "continueRegularOutput",
+   "alwaysOutputData": true
   },
   {
    "id": "17e82ee0-c0bd-42eb-92b3-10eb84c804e2",
-   "name": "Keep new posts",
+   "name": "Prepare the check",
    "type": "n8n-nodes-base.code",
    "typeVersion": 2,
    "position": [
-    440,
+    1500,
     0
    ],
    "parameters": {
-    "jsCode": "const sd = $getWorkflowStaticData('global');\nconst manual = $execution.mode === 'test'; // n8n returns 'test' or 'production' here\nconst seen = new Set(sd.seen || []);\nconst items = $input.all().map(i => i.json).filter(j => j.link);\nconst strip = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&#8217;|&rsquo;/g, \"'\").replace(/&amp;/g, '&').replace(/\\s+/g, ' ').trim();\n// First scheduled run with memory: posts up to the 2026-12-29 08:00 run were already checked and saved\nif (!sd.seen && !manual) items.filter(j => Date.parse(j.isoDate || j.pubDate || 0) <= Date.parse('2026-12-29T07:00:00Z')).forEach(j => seen.add(j.link));\nconst fresh = manual ? items : items.filter(j => !seen.has(j.link));\nif (!manual) { sd.seen = [...items.map(j => j.link), ...(sd.seen || [])].filter((v, i, a) => a.indexOf(v) === i).slice(0, 400); }\nconst PROFILE = \"Your profile here: nationality and where you live, education, work experience, languages, age limits, what you can pay for yourself, interests.\";\nconst RULES = \"Decide if Firas is ELIGIBLE and if it FITS him. Read the eligibility section carefully.\\nverdict \\\"yes\\\": he meets every stated requirement (nationality or residence, education status, experience, location) AND it fits his interests.\\nverdict \\\"maybe\\\": eligible but one thing is unknown (age limit, unclear country list, degree field) or the fit is partial.\\nverdict \\\"no\\\": any hard blocker: limited to citizens or residents of countries he is not from (US, EU, UK, Canada, Commonwealth, specific African countries that exclude Tunisia), must already be in a specific city or country he does not live in without funding (for example must be based in Washington DC), currently enrolled students only, PhD or PhD students only, high school, women only, organisations or NGOs or companies only, a field unrelated to him (medicine, arts, agriculture, law only), or the deadline has passed.\\nToday is {{TODAY}}.\\nAnswer ONLY JSON: {\\\"verdict\\\":\\\"yes|maybe|no\\\",\\\"why\\\":\\\"one short sentence, plain English, no em dashes\\\",\\\"deadline\\\":\\\"YYYY-MM-DD or empty\\\",\\\"where\\\":\\\"Remote or City, Country\\\",\\\"paid\\\":\\\"short, for example $1,000 stipend, fully funded, unpaid\\\",\\\"category\\\":\\\"one of: Fellowship, Job / Internship, Scholarship, Training / Course, Conference / Event, Competition / Grant, Other\\\"}\".replace('{{TODAY}}', new Date().toISOString().slice(0, 10));\nreturn fresh.map(j => {\n  const text = (j['content:encodedSnippet'] || strip(j['content:encoded'] || j.content || j.contentSnippet)).slice(0, 9000);\n  return { json: { title: j.title, link: j.link, pubDate: j.isoDate || j.pubDate || '', manual, req: { model: 'anthropic/claude-haiku-5.5', temperature: 0, max_tokens: 1500, response_format: { type: 'json_object' }, messages: [ { role: 'system', content: 'You check opportunities for one person.\\n\\nPERSON:\\n' + PROFILE + '\\n\\n' + RULES }, { role: 'user', content: 'TITLE: ' + j.title + '\\n\\nPOST:\\n' + text } ] } } };\n});"
+    "jsCode": "const strip = h => String(h || '').replace(/<(script|style|noscript|svg)[\\s\\S]*?<\\/\\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&#8217;|&rsquo;/g, \"'\").replace(/&amp;/g, '&').replace(/\\s+/g, ' ').trim();\nconst BIRTH = 'YYYY-MM-DD'; // your birth date, used for age limits\nconst AGE = Math.floor((Date.now() - Date.parse(BIRTH)) / 31557600000);\nconst PROFILE = \"Your profile here: {{AGE}} years old, nationality and where you live, education, work experience, languages, what you can pay for yourself.\".replace('{{AGE}}', AGE);\nconst RULES = `Decide if Firas is ELIGIBLE and if it is a GOOD EXPERIENCE for him. Read the eligibility section carefully. Be strict on eligibility, open-minded on the topic.\nverdict \"yes\": he meets every stated requirement and it is worth his time.\nverdict \"maybe\": worth his time, but one requirement is unclear.\nverdict \"no\": any hard blocker: an age limit he is outside of; limited to citizens or residents of countries he is not from; must already live somewhere he does not live or already have the right to work there; currently enrolled students only; PhD only; high school; women only; organisations or registered companies only; needs 5 or more years of experience or senior leadership; needs a professional background he does not have (medicine, law, journalism, teaching); it would cost him money (a fee, or an in-person program abroad where the text says travel or living costs are his own); or the deadline has passed.\nMoney is a bonus, NOT a requirement. Unpaid or not stated is fine when the experience is good: never say no, and never lower the fit, only because no money is mentioned.\nmoney: \"yes\" if the text says he would receive a stipend, salary, grant, cash prize, or covered travel and living costs. \"no\" if it says it is unpaid. \"unknown\" if the text does not say. Never assume.\nfit is 1 to 10, how good the experience is for him. 9 to 10: a selective program about AI, software, startups, innovation or tech that he clearly qualifies for, or funding for his own AI project. 7 to 8: a strong international program open to young professionals of any field (innovation, entrepreneurship, leadership, business, tech policy) that is selective, or brings him abroad with costs covered, or gives real work, mentors or a network; also AI safety or governance programs that take engineers. 5 to 6: programs that mainly want researchers, ordinary online courses, one-day events, ordinary job ads, volunteering unrelated to tech. 1 to 4: degree scholarships, language or culture camps, essay contests, and topics far from him such as health, agriculture, sport or journalism.\nA Devpost hackathon is 7 at most, or 8 if it is clearly about AI agents, voice agents or automation. Its country rules are not included: use \"maybe\" if it fits, and describe in \"why\" what he would build, not the missing rules.\nToday is ${new Date().toISOString().slice(0, 10)}.\nAnswer ONLY JSON: {\"verdict\":\"yes|maybe|no\",\"money\":\"yes|no|unknown\",\"fit\":1,\"min_age\":null,\"max_age\":null,\"why\":\"one short sentence, plain English, no em dashes, say he not Firas\",\"deadline\":\"YYYY-MM-DD or empty\",\"where\":\"Remote or City, Country\",\"paid\":\"short, for example $1,000 stipend, fully funded, unpaid, not stated\",\"category\":\"one of: Fellowship, Job / Internship, Scholarship, Training / Course, Conference / Event, Competition / Grant, Other\"}`;\nconst src = $('Pick new posts').all();\nreturn $input.all().map((it, i) => {\n  const p = src[i].json;\n  const html = typeof it.json.data === 'string' ? it.json.data : '';\n  const h1 = html.search(/<h1/i);\n  const page = strip(h1 > 0 ? html.slice(h1) : html);\n  const own = strip(p.text);\n  const text = p.source === 'Devpost' ? own : p.source === 'EA opportunities board' ? own.slice(0, 3500) + '\\n\\nPROGRAM PAGE:\\n' + page.slice(0, 7000) : (page.length > own.length ? page : own).slice(0, 9000);\n  return { json: { ...p, text: undefined, age: AGE, req: { model: 'anthropic/claude-haiku-5.5', temperature: 0, max_tokens: 1500, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: 'You check opportunities for one person.\\n\\nPERSON:\\n' + PROFILE + '\\n\\n' + RULES }, { role: 'user', content: 'TITLE: ' + p.title + '\\n\\nPOST:\\n' + text }] } } };\n});"
    }
   },
   {
@@ -57,7 +59,7 @@
    "type": "n8n-nodes-base.httpRequest",
    "typeVersion": 4.5,
    "position": [
-    660,
+    1720,
     0
    ],
    "parameters": {
@@ -85,15 +87,15 @@
   },
   {
    "id": "d1c50465-263c-485b-8061-613c2420a895",
-   "name": "Keep yes and maybe",
+   "name": "Best fits",
    "type": "n8n-nodes-base.code",
    "typeVersion": 2,
    "position": [
-    880,
-    0
+    2380,
+    110
    ],
    "parameters": {
-    "jsCode": "const out = [];\n$input.all().forEach((it, i) => {\n  const src = $('Keep new posts').all()[i].json;\n  let v = {};\n  try { const c = it.json.choices[0].message.content; v = JSON.parse(c.replace(/^[^{]*/, '').replace(/[^}]*$/, '')); } catch (e) { v = { verdict: 'maybe', why: 'Could not read the check, look yourself.' }; }\n  const verdict = String(v.verdict || '').toLowerCase();\n  const row = { title: src.title, link: src.link, verdict, why: v.why || '', deadline: v.deadline || '', where: v.where || '', paid: v.paid || '', manual: src.manual };\n  if (src.manual) { out.push({ json: row }); return; }\n  if (verdict === 'yes' || verdict === 'maybe') {\n    row.text = (verdict === 'yes' ? 'You qualify' : 'Maybe') + ': ' + src.title + '\\n\\n' + row.why + '\\n' + [row.where, row.paid, row.deadline ? 'Deadline ' + row.deadline : ''].filter(Boolean).join(' | ') + '\\n' + src.link;\n    out.push({ json: row });\n  }\n});\nreturn out;"
+    "jsCode": "// Best 8 per run, at most 2 hackathons. The rest is in the Opportunities table.\nlet hacks = 0;\nreturn $input.all().filter(i => i.json.alert)\n  .sort((a, b) => b.json.fit - a.json.fit || (b.json.row.Verdict === 'yes') - (a.json.row.Verdict === 'yes') || (b.json.money === 'yes') - (a.json.money === 'yes'))\n  .filter(i => i.json.row.Source !== 'Devpost' || ++hacks <= 2)\n  .slice(0, 8);"
    }
   },
   {
@@ -102,7 +104,7 @@
    "type": "n8n-nodes-base.filter",
    "typeVersion": 2.2,
    "position": [
-    1100,
+    2160,
     0
    ],
    "parameters": {
@@ -136,15 +138,16 @@
    "type": "n8n-nodes-base.telegram",
    "typeVersion": 1.2,
    "position": [
-    1320,
-    0
+    2600,
+    110
    ],
    "parameters": {
     "chatId": "YOUR_TELEGRAM_CHAT_ID",
-    "text": "={{ $json.text }}",
+    "text": "={{ $json.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
     "additionalFields": {
      "appendAttribution": false,
-     "disable_web_page_preview": true
+     "disable_web_page_preview": true,
+     "parse_mode": "HTML"
     }
    },
    "credentials": {
@@ -164,11 +167,11 @@
    "type": "n8n-nodes-base.code",
    "typeVersion": 2,
    "position": [
-    880,
-    220
+    1940,
+    0
    ],
    "parameters": {
-    "jsCode": "const CATS = [\"Fellowship\",\"Job / Internship\",\"Scholarship\",\"Training / Course\",\"Conference / Event\",\"Competition / Grant\",\"Other\"];\nreturn $input.all().map((it, i) => {\n  const src = $('Keep new posts').all()[i].json;\n  let v = {};\n  try { const c = it.json.choices[0].message.content; v = JSON.parse(c.replace(/^[^{]*/, '').replace(/[^}]*$/, '')); } catch (e) { v = { verdict: 'maybe', why: 'Could not read the check, look yourself.' }; }\n  let verdict = String(v.verdict || '').toLowerCase(); if (!['yes','maybe','no'].includes(verdict)) verdict = 'maybe';\n  const cat = CATS.find(x => x.toLowerCase() === String(v.category || '').toLowerCase()) || 'Other';\n  return { json: { Title: src.title, Link: src.link, Verdict: verdict, Category: cat, Status: verdict === 'no' ? 'Skipped' : 'New', Why: v.why || '', Deadline: v.deadline || '', Where: v.where || '', Funding: v.paid || '', Source: 'Opportunities for Youth', Published: String(src.pubDate || '').slice(0, 10) } };\n});"
+    "jsCode": "const CATS = [\"Fellowship\",\"Job / Internship\",\"Scholarship\",\"Training / Course\",\"Conference / Event\",\"Competition / Grant\",\"Other\"];\nconst sd = $getWorkflowStaticData('global');\nconst manual = $execution.mode === 'test'; // n8n returns 'test' or 'production' here\nconst src = $('Prepare the check').all();\nconst today = new Date().toISOString().slice(0, 10);\nconst rows = $input.all().map((it, i) => {\n  const s = src[i].json;\n  let v = {}, read = true;\n  try { const c = it.json.choices[0].message.content; v = JSON.parse(c.replace(/^[^{]*/, '').replace(/[^}]*$/, '')); } catch (e) { read = false; v = { verdict: 'maybe', why: 'The check could not be read.' }; }\n  let verdict = String(v.verdict || '').toLowerCase(); if (!['yes', 'maybe', 'no'].includes(verdict)) verdict = 'maybe';\n  let why = v.why || '';\n  const money = String(v.money || 'unknown').toLowerCase(), fit = Number(v.fit) || 0;\n  // Checked here too, so the model can't wave them through\n  if ((v.max_age && s.age > Number(v.max_age)) || (v.min_age && s.age < Number(v.min_age))) { verdict = 'no'; why = 'Age limit ' + (v.min_age || '') + '-' + (v.max_age || '') + '. ' + why; }\n  else if (v.deadline && /^\\d{4}-\\d\\d-\\d\\d$/.test(v.deadline) && v.deadline < today) { verdict = 'no'; why = 'Deadline passed. ' + why; }\n  // Money is shown, never required\n  const alert = read && verdict !== 'no' && fit >= 7;\n  const cat = CATS.find(x => x.toLowerCase() === String(v.category || '').toLowerCase()) || 'Other';\n  const text = 'Fit ' + fit + '/10' + (verdict === 'maybe' ? ', check the rules first' : '') + '\\n' + s.title + '\\n\\n' + why + '\\n\\nMoney: ' + (v.paid || 'not stated') + '\\nWhere: ' + (v.where || 'not stated') + '\\nDeadline: ' + (v.deadline || 'not stated') + '\\n' + s.link;\n  return { json: { manual, alert, fit, money, text, row: { Title: s.title, Link: s.link, Verdict: verdict, Category: cat, Status: verdict === 'no' ? 'Skipped' : 'New', Why: why, Deadline: v.deadline || '', Where: v.where || '', Funding: v.paid || '', Source: s.source, Published: String(s.pubDate || '').slice(0, 10), Notes: 'Fit ' + fit + '/10, money: ' + money } } };\n});\n// Remembered only after the check worked, so a failed run retries them\nif (!manual) {\n  sd.seen = [...src.map(s => s.json.link), ...(sd.seen || [])].filter((v, i, a) => a.indexOf(v) === i).slice(0, 1500);\n  sd.titles = [...src.map(s => s.json.title), ...(sd.titles || [])].slice(0, 600);\n}\nreturn rows;"
    }
   },
   {
@@ -177,8 +180,8 @@
    "type": "n8n-nodes-base.httpRequest",
    "typeVersion": 4.5,
    "position": [
-    1100,
-    220
+    2380,
+    -110
    ],
    "parameters": {
     "method": "POST",
@@ -188,7 +191,7 @@
     "sendBody": true,
     "contentType": "json",
     "specifyBody": "json",
-    "jsonBody": "={{ JSON.stringify($json) }}",
+    "jsonBody": "={{ JSON.stringify($json.row) }}",
     "options": {}
    },
    "retryOnFail": true,
@@ -200,50 +203,123 @@
      "name": "Header Auth account"
     }
    }
+  },
+  {
+   "id": "26f458c6-8690-4409-8f27-09baa6e9fcb2",
+   "name": "Sites to follow",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    180,
+    0
+   ],
+   "parameters": {
+    "jsCode": "// Add a line here to follow another site (RSS)\nreturn [\n  'https://opportunitiesforyouth.org/feed/',\n  'https://opportunitydesk.org/feed/',\n  'https://www.opportunitiescircle.com/feed/',\n  'https://oyaop.com/feed/',\n  'https://www.opportunitiesforafricans.com/feed/',\n  'https://opportunitiescorners.com/feed/',\n].map(url => ({ json: { url } }));"
+   }
+  },
+  {
+   "id": "5005ed8d-46d3-49bf-aa6b-83192c2a0902",
+   "name": "Devpost AI hackathons",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    620,
+    0
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "https://devpost.com/api/hackathons?challenge_type[]=online&status[]=open&themes[]=Machine+Learning%2FAI&order_by=prize-amount&per_page=40",
+    "options": {
+     "timeout": 30000
+    }
+   },
+   "onError": "continueRegularOutput",
+   "retryOnFail": true,
+   "maxTries": 2,
+   "waitBetweenTries": 3000,
+   "alwaysOutputData": true,
+   "executeOnce": true
+  },
+  {
+   "id": "0b9911db-00d7-4906-aa09-3e054aa3b6cd",
+   "name": "Pick new posts",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1060,
+    0
+   ],
+   "parameters": {
+    "jsCode": "// New posts from the feeds, Devpost and the EA board, minus what was already checked\nconst sd = $getWorkflowStaticData('global');\nconst seen = new Set(sd.seen || []);\nconst key = t => String(t || '').toLowerCase().replace(/&#?\\w+;/g, ' ').replace(/[^a-z0-9 ]/g, ' ').split(/\\s+/)\n  .filter(w => w.length > 2 && !/^(the|and|for|with|from|how|apply|application|applications|now|open|call|fully|funded|paid|international|global|program|programme|programs|programmes|fellowship|fellowships|scholarship|scholarships|internship|opportunity|opportunities|eligibility|benefits|deadline|usa|worth|win|\\d+)$/.test(w));\nconst known = (sd.titles || []).map(key);\nconst same = (a, b) => { const s = a.filter(w => b.includes(w)).length; return s >= 2 && s / Math.min(a.length, b.length) >= 0.75; };\nconst src = l => ({ 'opportunitiesforyouth.org': 'Opportunities for Youth', 'opportunitydesk.org': 'Opportunity Desk', 'opportunitiescircle.com': 'Opportunities Circle', 'oyaop.com': 'OYA Opportunities', 'opportunitiesforafricans.com': 'Opportunities for Africans', 'opportunitiescorners.com': 'Opportunities Corners' })[l.split('/')[2].replace('www.', '')] || l.split('/')[2];\n\nconst posts = $('Read feeds').all().map(i => i.json).filter(j => j.link && j.title)\n  .map(j => ({ title: j.title, link: j.link, page: j.link, pubDate: j.isoDate || j.pubDate || '', source: src(j.link), text: j['content:encodedSnippet'] || j['content:encoded'] || j.content || '' }));\n\n// AI hackathons: cash prizes in dollars, $5,000 or more, open to anyone\nconst hacks = (($('Devpost AI hackathons').first() || { json: {} }).json.hackathons || []).map(h => ({ h, usd: /\\$/.test(h.prize_amount) ? Number(String(h.prize_amount).replace(/<[^>]+>/g, '').replace(/[^0-9]/g, '')) : 0 }))\n  .filter(x => x.usd >= 5000 && x.h.prizes_counts.cash > 0 && !x.h.invite_only)\n  .map(({ h, usd }) => ({ title: h.title, link: h.url, page: '', pubDate: '', source: 'Devpost', text: 'Online hackathon on Devpost by ' + (h.organization_name || 'unknown') + '. Cash prizes, total $' + usd + '. Dates: ' + h.submission_period_dates + '. Themes: ' + h.themes.map(t => t.name).join(', ') }));\n\n// EA board: AI or software work, entry or junior level, not limited to another country\nconst has = (list, re) => (list || []).some(x => re.test(x));\nconst board = $input.all().map(i => i.json).filter(o => o.title && o.applicationLink)\n  .filter(o => has(o.causeAreas, /AI safety|Information security/) || has(o.skillSet, /Software engineering/))\n  .filter(o => has(o.experience, /Entry|Junior/))\n  .filter(o => !o.remote || !o.remote.length || has(o.remote, /Worldwide|Africa|Tunisia/))\n  .filter(o => !has(o.education, /Doctoral|High school/))\n  .filter(o => has(o.opportunityTypes, /Fellowship|Funding|Contest|Internship/) || (has(o.skillSet, /Software engineering/) && has(o.remote, /Worldwide/)))\n  .filter(o => Date.now() - Date.parse(o.createdAt) < 90 * 864e5)\n  .map(o => { const org = (o.organizations || []).map(x => x.name).join(', '); return { title: o.title + (org ? ' (' + org + ')' : ''), link: o.applicationLink, page: o.applicationLink, pubDate: o.createdAt, source: 'EA opportunities board', text: ['Type: ' + (o.opportunityTypes || []).join(', '), 'Organisation: ' + org, 'Location: ' + (o.location || 'not stated'), 'Remote from: ' + ((o.remote || []).join(', ') || 'not remote'), 'Pay: ' + (o.salaryOriginal || 'not stated here'), 'Deadline: ' + (o.applicationDeadline || 'none stated'), 'Experience: ' + (o.experience || []).join(', '), o.description || ''].join('\\n') }; });\n\nconst out = [];\nfor (const p of [...board, ...posts, ...hacks]) {\n  if (seen.has(p.link)) continue;\n  const k = key(p.title);\n  if (k.length > 1 && known.some(o => o.length > 1 && same(k, o))) continue; // same program, already seen on another site\n  known.push(k); seen.add(p.link);\n  out.push({ json: p });\n}\nreturn out;"
+   }
+  },
+  {
+   "id": "2d3ca3f8-ee03-4751-ac90-d51e330607b3",
+   "name": "Read full post",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1280,
+    0
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "={{ $json.page }}",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "User-Agent",
+       "value": "Mozilla/5.0 (X11; Linux x86_64)"
+      }
+     ]
+    },
+    "options": {
+     "timeout": 20000,
+     "batching": {
+      "batch": {
+       "batchSize": 5,
+       "batchInterval": 500
+      }
+     },
+     "response": {
+      "response": {
+       "responseFormat": "text",
+       "neverError": true
+      }
+     }
+    }
+   },
+   "onError": "continueRegularOutput"
+  },
+  {
+   "id": "10deca5d-f13d-4bb3-b13d-c14c8c5c5a99",
+   "name": "EA opportunities board",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    840,
+    0
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "https://www.effectivealtruism.org/api/opportunities",
+    "options": {
+     "timeout": 40000
+    }
+   },
+   "onError": "continueRegularOutput",
+   "retryOnFail": true,
+   "maxTries": 2,
+   "waitBetweenTries": 3000,
+   "alwaysOutputData": true,
+   "executeOnce": true
   }
  ],
  "connections": {
-  "3 times a day": {
-   "main": [
-    [
-     {
-      "node": "Read OFY feed",
-      "type": "main",
-      "index": 0
-     }
-    ]
-   ]
-  },
-  "Read OFY feed": {
-   "main": [
-    [
-     {
-      "node": "Keep new posts",
-      "type": "main",
-      "index": 0
-     }
-    ]
-   ]
-  },
-  "Keep new posts": {
-   "main": [
-    [
-     {
-      "node": "Check eligibility (Claude Haiku)",
-      "type": "main",
-      "index": 0
-     }
-    ]
-   ]
-  },
   "Check eligibility (Claude Haiku)": {
    "main": [
     [
-     {
-      "node": "Keep yes and maybe",
-      "type": "main",
-      "index": 0
-     },
      {
       "node": "CRM rows",
       "type": "main",
@@ -252,7 +328,62 @@
     ]
    ]
   },
-  "Keep yes and maybe": {
+  "3 times a day": {
+   "main": [
+    [
+     {
+      "node": "Sites to follow",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Sites to follow": {
+   "main": [
+    [
+     {
+      "node": "Read feeds",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read feeds": {
+   "main": [
+    [
+     {
+      "node": "Devpost AI hackathons",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Pick new posts": {
+   "main": [
+    [
+     {
+      "node": "Read full post",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read full post": {
+   "main": [
+    [
+     {
+      "node": "Prepare the check",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "CRM rows": {
    "main": [
     [
      {
@@ -267,18 +398,56 @@
    "main": [
     [
      {
-      "node": "Telegram Firas",
+      "node": "Save to Opportunities (NocoDB)",
+      "type": "main",
+      "index": 0
+     },
+     {
+      "node": "Best fits",
       "type": "main",
       "index": 0
      }
     ]
    ]
   },
-  "CRM rows": {
+  "Prepare the check": {
    "main": [
     [
      {
-      "node": "Save to Opportunities (NocoDB)",
+      "node": "Check eligibility (Claude Haiku)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Devpost AI hackathons": {
+   "main": [
+    [
+     {
+      "node": "EA opportunities board",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "EA opportunities board": {
+   "main": [
+    [
+     {
+      "node": "Pick new posts",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Best fits": {
+   "main": [
+    [
+     {
+      "node": "Telegram Firas",
       "type": "main",
       "index": 0
      }
