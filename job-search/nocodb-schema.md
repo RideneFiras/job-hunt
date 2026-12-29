@@ -10,10 +10,10 @@ Status values: New, To contact, Needs contact, Queued, Scheduled, Sent, Replied,
 
 **Outreach** (one row per email, linked to Companies): Subject, Company name, To, From, Type (first email / follow-up), Status (Queued / Scheduled / Sent / Failed / Bounced / Replied), Scheduled for, Sent at, Resume variant, Resume file, Body, Reply, Message ID, Error.
 
-**Opportunities** (fellowships, programs, grants, one row per post checked): Title, Verdict (yes / maybe / no), Category, Status (New / Skipped / Applied), Why, Deadline, Where, Funding, Link, Published.
+**Opportunities** (fellowships, programs, grants, one row per post checked): Title, Verdict (yes / maybe / no), Category, Status (New / Interested / Applying / Applied / Skipped / Expired), Why, Deadline (YYYY-MM-DD), Where, Funding, Link, Source, Published, Notes. The dashboard buttons change Status.
 
 ## Base: LinkedIn Applications (Claude)
 
-**Applications**: Company, Role, Location, Status (Sent / Needs Firas / Skipped / Interview / Rejected / Offer), Channel, Resume (ops / insurance / docs / cx / devtools / LinkedIn stored), Salary asked, Contact, Notes, Applied on, Job link, Website (company site, so the lead finder never cold-emails a company already applied to).
+**Applications**: Company, Role, Location, Status (Sent / Needs Firas / Skipped / Interview / Rejected / Offer), Channel, Resume (ops / insurance / docs / cx / devtools / LinkedIn stored), Salary asked, Contact, Notes, Answers (cover letter and the answers typed on the form, word for word), Applied on, Job link, Website (company site, so the lead finder never cold-emails a company already applied to).
 
 **Connections**: Name, Title, Company, Status (Pending / Accepted / Ignored), Why, Sent on, Accepted on, Profile, About (who they are), Messages (what was sent and any reply).

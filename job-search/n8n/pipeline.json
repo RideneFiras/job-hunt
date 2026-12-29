@@ -48,7 +48,7 @@
    ],
    "parameters": {
     "mode": "runOnceForAllItems",
-    "jsCode": "\nreturn [\n  'https://www.eu-startups.com/feed/',\n  'https://tech.eu/feed/',\n  'https://siliconcanals.com/feed/',\n  'https://www.uktech.news/feed',\n  'https://sifted.eu/feed',\n  'https://www.finsmes.com/feed'\n].map(url => ({ json: { url } }));\n"
+    "jsCode": "\nreturn [\n  'https://www.eu-startups.com/feed/',\n  'https://tech.eu/feed/',\n  'https://siliconcanals.com/feed/',\n  'https://www.uktech.news/feed',\n  'https://sifted.eu/feed',\n  'https://arcticstartup.com/feed/'\n].map(url => ({ json: { url } }));\n"
    }
   },
   {

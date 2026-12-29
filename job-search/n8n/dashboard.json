@@ -15,7 +15,8 @@
     "path": "job-dashboard",
     "responseMode": "responseNode",
     "options": {
-     "onlyRunIf": "={{ !$json.headers['cf-connecting-ip'] && !!$json.headers['tailscale-user-login'] }}"
+     "onlyRunIf": "={{ !$json.headers['cf-connecting-ip'] && !!$json.headers['tailscale-user-login'] }}",
+     "allowedOrigins": "https://YOUR-SERVER.ts.net:8446"
     }
    },
    "webhookId": "3fe08f6a-2c57-4030-9a3c-09fae248f56f"
@@ -43,7 +44,7 @@
    "type": "n8n-nodes-base.respondToWebhook",
    "typeVersion": 1.5,
    "position": [
-    448,
+    560,
     0
    ],
    "parameters": {
@@ -199,7 +200,7 @@
    ],
    "parameters": {
     "mode": "runOnceForAllItems",
-    "jsCode": "function L(n){ try { return $(n).first().json.list || []; } catch (e) { return []; } }\nfunction reason(n){ n = (n||'').toLowerCase();\n  if (/german|dutch|french|spanish|swedish|finnish|danish|polish|croatian|greek|portuguese|czech|norwegian|italian|lithuanian|slovak|hungarian|romanian|bulgarian|estonian|latvian|turkish|language|fluent|native/.test(n)) return 'Language required';\n  if (/permit|eu citizen|authori|visa|right to work|eu passport/.test(n)) return 'EU work permit';\n  if (/aggregat|fetchjobs|third.party|repost|ipracuj/.test(n)) return 'Aggregator';\n  if (/senior|years|experience|yrs/.test(n)) return 'Seniority / years';\n  if (/student|intern|thesis|werkstudent/.test(n)) return 'Student / intern only';\n  if (/on.?site|location|onsite|office/.test(n)) return 'Location';\n  return 'Other'; }\nconst d = s => (s || '').toString().slice(0, 10);\n// days are Tunis days (UTC+1, no summer time)\nconst dt = s => { const t = Date.parse(s); return isNaN(t) ? d(s) : new Date(t + 36e5).toISOString().slice(0, 10); };\n// an email that only asks to verify an account is not an answer from the company\nconst cat = m => m.category === 'action' && /verif|vérif|activat|one.?time|passcode|bestätig/i.test(m.subject || '') ? 'account' : m.category;\nconst cut = (s, n) => (s || '').toString().slice(0, n);\nconst apps = L('Get Applications').map(a => ({ id: a.Id, d: d(a['Applied on'] || a.CreatedAt), status: a.Status, company: a.Company, role: a.Role, channel: a.Channel, loc: a.Location || '', link: a['Job link'] || '', notes: cut(a.Notes, 220), reason: a.Status === 'Skipped' ? reason(a.Notes) : '' }));\nconst conns = L('Get Connections').map(c => ({ d: d(c['Sent on'] || c.CreatedAt), status: c.Status, company: c.Company, name: c.Name, title: cut(c.Title, 90), why: cut(c.Why, 140), profile: c.Profile || '' }));\nconst companies = L('Get Companies').map(c => ({ d: d(c.CreatedAt), status: c.Status, addedBy: c['Added by'], fit: c['Fit score'], name: c.Name }));\nconst outreach = L('Get Outreach').map(o => ({ created: d(o.CreatedAt), sent: d(o['Sent at']), sched: d(o['Scheduled for']), status: o.Status, type: o.Type, company: o['Company name'], to: o.To, subject: cut(o.Subject, 120), error: cut(o.Error, 140) }));\nlet mail = [];\ntry {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  mail = buf.toString('utf8').split('\\n').filter(Boolean).map(l => { try { const m = JSON.parse(l); return { d: dt(m.date || m.ts), category: cat(m), company: m.company, role: m.role || '', subject: cut(m.subject, 140), from: cut((m.from || '').replace(/<.*>/, '').trim(), 60), archived: !!m.archived, kept: m.kept_because || '' }; } catch (e) { return null; } }).filter(Boolean);\n} catch (e) {}\nlet errors = [];\ntry {\n  const t = $('Error Log Text').first().json.errorsText || '';\n  errors = t.split('\\n').filter(Boolean).map(l => { try { const e = JSON.parse(l); return { d: d(e.ts), ts: e.ts, workflow: e.workflow, node: e.node, message: cut(e.message, 200), execId: e.execId }; } catch (x) { return null; } }).filter(Boolean);\n} catch (e) {}\nlet q = {};\ntry { q = $('Data Request').first().json.query || {}; } catch (e) {}\nif (q.summary) {\n  // the same answer can be an email and an application row: count it once\n  const key = c => String(c || '').toLowerCase().replace(/[^a-z0-9]/g, '');\n  const same = (a, b) => { a = key(a); b = key(b); return !!a && !!b && (a.startsWith(b) || b.startsWith(a)); };\n  const once = (kind, st) => { const m = mail.filter(x => x.category === kind); return m.length + apps.filter(a => a.status === st && !m.some(x => same(x.company, a.company))).length; };\n  const applied = apps.filter(a => /Sent|Interview|Rejected|Offer/.test(a.status)).length;\n  const cold = outreach.filter(o => ['Sent', 'Replied', 'Bounced'].includes(o.status)).length;\n  return [{ json: {\n    sent: applied + cold, applications: applied, cold_emails: cold,\n    interviews: once('interview', 'Interview'),\n    rejections: once('rejected', 'Rejected'),\n    needs_you: mail.filter(m => /^(action|interview)$/.test(m.category)).length + apps.filter(a => a.status === 'Needs Firas' && !outreach.some(o => same(o.company, a.company))).length\n  } }];\n}\nreturn [{ json: { apps, conns, companies, outreach, mail, errors } }];"
+    "jsCode": "function L(n){ try { return $(n).first().json.list || []; } catch (e) { return []; } }\nfunction reason(n){ n = (n||'').toLowerCase();\n  if (/german|dutch|french|spanish|swedish|finnish|danish|polish|croatian|greek|portuguese|czech|norwegian|italian|lithuanian|slovak|hungarian|romanian|bulgarian|estonian|latvian|turkish|language|fluent|native/.test(n)) return 'Language required';\n  if (/permit|eu citizen|authori|visa|right to work|eu passport/.test(n)) return 'EU work permit';\n  if (/aggregat|fetchjobs|third.party|repost|ipracuj/.test(n)) return 'Aggregator';\n  if (/senior|years|experience|yrs/.test(n)) return 'Seniority / years';\n  if (/student|intern|thesis|werkstudent/.test(n)) return 'Student / intern only';\n  if (/on.?site|location|onsite|office/.test(n)) return 'Location';\n  return 'Other'; }\nconst d = s => (s || '').toString().slice(0, 10);\n// days are Tunis days (UTC+1, no summer time)\nconst dt = s => { const t = Date.parse(s); return isNaN(t) ? d(s) : new Date(t + 36e5).toISOString().slice(0, 10); };\n// an email that only asks to verify an account is not an answer from the company\nconst cat = m => m.category === 'action' && /verif|vérif|activat|one.?time|passcode|bestätig/i.test(m.subject || '') ? 'account' : m.category;\nconst cut = (s, n) => (s || '').toString().slice(0, n);\nconst apps = L('Get Applications').map(a => ({ id: a.Id, d: d(a['Applied on'] || a.CreatedAt), status: a.Status, company: a.Company, role: a.Role, channel: a.Channel, loc: a.Location || '', link: a['Job link'] || '', notes: cut(a.Notes, 220), answers: cut(a.Answers, 8000), reason: a.Status === 'Skipped' ? reason(a.Notes) : '' }));\nconst conns = L('Get Connections').map(c => ({ d: d(c['Sent on'] || c.CreatedAt), status: c.Status, company: c.Company, name: c.Name, title: cut(c.Title, 90), why: cut(c.Why, 140), profile: c.Profile || '' }));\nconst companies = L('Get Companies').map(c => ({ d: d(c.CreatedAt), status: c.Status, addedBy: c['Added by'], fit: c['Fit score'], name: c.Name }));\nconst outreach = L('Get Outreach').map(o => ({ created: d(o.CreatedAt), sent: d(o['Sent at']), sched: d(o['Scheduled for']), status: o.Status, type: o.Type, company: o['Company name'], to: o.To, subject: cut(o.Subject, 120), error: cut(o.Error, 140) }));\nconst opps = L('Get Opportunities').map(o => ({ id: o.Id, d: d(o.CreatedAt), title: o.Title, link: o.Link || '', verdict: o.Verdict, category: o.Category, status: o.Status, why: cut(o.Why, 500), deadline: /^\\d{4}-\\d\\d-\\d\\d/.test(o.Deadline || '') ? d(o.Deadline) : '', where: o.Where || '', funding: cut(o.Funding, 160), source: o.Source || '', notes: cut(o.Notes, 500) }));\nlet mail = [];\ntry {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  mail = buf.toString('utf8').split('\\n').filter(Boolean).map(l => { try { const m = JSON.parse(l); return { d: dt(m.date || m.ts), category: cat(m), company: m.company, role: m.role || '', subject: cut(m.subject, 140), from: cut((m.from || '').replace(/<.*>/, '').trim(), 60), archived: !!m.archived, kept: m.kept_because || '' }; } catch (e) { return null; } }).filter(Boolean);\n} catch (e) {}\nlet errors = [];\ntry {\n  const t = $('Error Log Text').first().json.errorsText || '';\n  errors = t.split('\\n').filter(Boolean).map(l => { try { const e = JSON.parse(l); return { d: d(e.ts), ts: e.ts, workflow: e.workflow, node: e.node, message: cut(e.message, 200), execId: e.execId }; } catch (x) { return null; } }).filter(Boolean);\n} catch (e) {}\nlet q = {};\ntry { q = $('Data Request').first().json.query || {}; } catch (e) {}\nif (q.summary) {\n  // the same answer can be an email and an application row: count it once\n  const key = c => String(c || '').toLowerCase().replace(/[^a-z0-9]/g, '');\n  const same = (a, b) => { a = key(a); b = key(b); return !!a && !!b && (a.startsWith(b) || b.startsWith(a)); };\n  const once = (kind, st) => { const m = mail.filter(x => x.category === kind); return m.length + apps.filter(a => a.status === st && !m.some(x => same(x.company, a.company))).length; };\n  const applied = apps.filter(a => /Sent|Interview|Rejected|Offer/.test(a.status)).length;\n  const cold = outreach.filter(o => ['Sent', 'Replied', 'Bounced'].includes(o.status)).length;\n  return [{ json: {\n    sent: applied + cold, applications: applied, cold_emails: cold,\n    interviews: once('interview', 'Interview'),\n    rejections: once('rejected', 'Rejected'),\n    needs_you: mail.filter(m => /^(action|interview)$/.test(m.category)).length + apps.filter(a => a.status === 'Needs Firas' && !outreach.some(o => same(o.company, a.company))).length\n  } }];\n}\nconst sent = (() => { try { return $('Data Request').first().json.headers['x-dashboard']; } catch (e) { return ''; } })(), pageKey = $getWorkflowStaticData('global').pageKey;\nif (!pageKey || sent !== pageKey) return [{ json: { error: 'Reload the page' } }];\nreturn [{ json: { apps, conns, companies, outreach, opps, mail, errors } }];"
    }
   },
   {
@@ -259,6 +260,119 @@
    "onError": "continueRegularOutput",
    "alwaysOutputData": true,
    "executeOnce": true
+  },
+  {
+   "id": "f9ce4a70-8d20-4c5d-a0a8-621144ec38d1",
+   "name": "Get Opportunities",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    896,
+    400
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/m4qo2g5yolhv3j2/records?limit=1000&sort=-Id",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth"
+   },
+   "executeOnce": true,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   },
+   "onError": "continueRegularOutput",
+   "alwaysOutputData": true
+  },
+  {
+   "id": "e07290fa-0bb1-4cca-85e3-e2c4845fd0cc",
+   "name": "Button Request",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.3,
+   "position": [
+    0,
+    640
+   ],
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "job-dashboard-opportunity",
+    "responseMode": "responseNode",
+    "options": {
+     "onlyRunIf": "={{ !$json.headers['cf-connecting-ip'] && !!$json.headers['tailscale-user-login'] && !!$json.headers['x-dashboard'] }}"
+    }
+   },
+   "webhookId": "6ddde961-bfd6-46e6-9783-65e726317fe2"
+  },
+  {
+   "id": "f37d58df-7fe3-4c06-9ca8-8ef93a08eda5",
+   "name": "Check Button",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    224,
+    640
+   ],
+   "parameters": {
+    "jsCode": "// Only these three statuses, and only one row at a time\nconst key = $getWorkflowStaticData('global').pageKey;\nif (!key || $input.first().json.headers['x-dashboard'] !== key) throw new Error('Wrong page key');\nconst b = $input.first().json.body || {}, id = Number(b.id);\nif (!Number.isInteger(id) || id < 1 || !['New', 'Applied', 'Skipped'].includes(b.status)) throw new Error('Bad request');\nreturn [{ json: { Id: id, Status: b.status } }];"
+   }
+  },
+  {
+   "id": "e99e940c-8aba-4820-b44d-e8016f7951db",
+   "name": "Save Status",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    448,
+    640
+   ],
+   "parameters": {
+    "method": "PATCH",
+    "url": "http://nocodb:8080/api/v2/tables/m4qo2g5yolhv3j2/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json) }}",
+    "options": {
+     "timeout": 10000
+    }
+   },
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "dfc1a6f6-abb3-44fe-8a4b-c92869838ac0",
+   "name": "Button Saved",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    672,
+    640
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify({ ok: true, id: $('Check Button').first().json.Id, status: $('Check Button').first().json.Status }) }}",
+    "options": {}
+   }
+  },
+  {
+   "id": "7da2fafb-f8be-42b9-b51a-22b89f89e5a5",
+   "name": "Add Page Key",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    336,
+    0
+   ],
+   "parameters": {
+    "jsCode": "// The page gets a private key that only this workflow knows. Without it, no data and no buttons,\n// so another website open in the same browser can't use them.\nconst sd = $getWorkflowStaticData('global');\nif (!sd.pageKey) sd.pageKey = Array.from({ length: 4 }, () => Math.random().toString(36).slice(2)).join('');\nconst html = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8').replace('__PAGE_KEY__', sd.pageKey);\nreturn [{ json: {}, binary: { data: await this.helpers.prepareBinaryData(Buffer.from(html, 'utf8'), 'index.html', 'text/html') } }];"
+   }
   }
  ],
  "connections": {
@@ -277,7 +391,7 @@
    "main": [
     [
      {
-      "node": "Send Page",
+      "node": "Add Page Key",
       "type": "main",
       "index": 0
      }
@@ -354,7 +468,7 @@
    "main": [
     [
      {
-      "node": "Read Error Log",
+      "node": "Get Opportunities",
       "type": "main",
       "index": 0
      }
@@ -377,6 +491,61 @@
     [
      {
       "node": "Read Mail Log",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Get Opportunities": {
+   "main": [
+    [
+     {
+      "node": "Read Error Log",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Button Request": {
+   "main": [
+    [
+     {
+      "node": "Check Button",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Check Button": {
+   "main": [
+    [
+     {
+      "node": "Save Status",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Save Status": {
+   "main": [
+    [
+     {
+      "node": "Button Saved",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Add Page Key": {
+   "main": [
+    [
+     {
+      "node": "Send Page",
       "type": "main",
       "index": 0
      }
