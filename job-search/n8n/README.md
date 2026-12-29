@@ -13,6 +13,13 @@ Exported from a self-hosted n8n (v2). Credentials are referenced by id only; no 
 | `agent-tool-connection-update.json` | Sub-workflow behind `update_connection`: marks one connection as accepted or messaged and sends the saved first message as its own Telegram bubble, ready to copy. No message is handed over if the application there was rejected. Code checks that the id and the name match, and only Status, Accepted on and Messages can be written | called by the agent |
 | `alerts-workflow-errors.json` | Error workflow for the others: appends to a log file and emails me | error trigger |
 
+## How the pipeline finds and writes
+
+- Sources: 8 startup news feeds. A weekly recap is read deal by deal. A strong lead whose article has no link to the company is saved as Needs contact, to look up by hand.
+- The writer gets the company's own homepage and my `llms.txt` (facts about my projects). Every number in the text must exist in one of them. If the project sentence fails a check, a fixed one is used.
+- Client names are filtered out before the writer sees anything. Put your own in `Prepare website and facts` and `Assemble, style-check, schedule`.
+- The models think before they answer, and that counts toward `max_tokens`. With a low limit the answer comes back empty.
+
 ## Prompt injection defense
 
 Articles, company details, program pages and emails are written by strangers, and cheaper models read them. The prompts mark that text as untrusted, and code does the rest:
