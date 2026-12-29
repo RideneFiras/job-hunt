@@ -13,6 +13,16 @@ Exported from a self-hosted n8n (v2). Credentials are referenced by id only; no 
 | `agent-tool-connection-update.json` | Sub-workflow behind `update_connection`: marks one connection as accepted or messaged and sends the saved first message as its own Telegram bubble, ready to copy. No message is handed over if the application there was rejected. Code checks that the id and the name match, and only Status, Accepted on and Messages can be written | called by the agent |
 | `alerts-workflow-errors.json` | Error workflow for the others: appends to a log file and emails me | error trigger |
 
+## Prompt injection defense
+
+Articles, company details, program pages and emails are written by strangers, and cheaper models read them. The prompts mark that text as untrusted, and code does the rest:
+- Lead finder: articles that talk to an AI are dropped before the model sees them. A company's site is only accepted if it is a link in that same article, and never an IP or internal address. Links and addresses are removed from every field.
+- Drafter: an email with a link, address, phone number or planted instruction in the written part is not queued. The company is set to Needs contact, for a manual look.
+- Opportunities checker: page text sits between random tags. A page with text aimed at AI tools can't get a plain "yes" and carries a warning.
+- Mail sorter: a suspicious email is classified alone and never archived.
+
+The filter catches known phrasings, not every possible one. That is why the checks on the output don't depend on it.
+
 The agent file is a reference, not a workflow: create an Agent in n8n and copy its settings in.
 
 Import: n8n → Workflows → Import from file, then reattach your own credentials (OpenRouter, NocoDB header auth, Gmail SMTP, Gmail IMAP).

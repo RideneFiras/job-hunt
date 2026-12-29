@@ -11,7 +11,7 @@ Every run:
 Usage: mailsort.py [--days N] [--dry-run]
 Config: ~/.mailsort.env  (GMAIL_USER, GMAIL_APP_PASSWORD, SORTER_KEY)
 """
-import argparse, datetime as dt, email, email.header, email.utils, imaplib, json, os, re, sys, urllib.request
+import argparse, datetime as dt, email, email.header, email.utils, imaplib, json, os, re, sys, unicodedata, urllib.request
 from pathlib import Path
 
 HOME = Path.home()
@@ -46,6 +46,31 @@ def has_interview_hint(text):
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text)
     real = [s for s in sentences if not CONDITIONAL.search(s)]
     return INTERVIEW_HINTS.search(" ".join(real))
+
+
+# Emails are written by strangers. Text that talks to an AI ("ignore your instructions") gets the email
+# classified on its own, so it can't influence the others, and it is never archived.
+INJECTION = re.compile(
+    r"\b(ignore|disregard|forget|override|bypass)\b.{0,40}\b(instructions?|prompts?|guidelines)\b|"
+    r"\bif you(['’]re| are) an? (ai|llm|bot|chatbot|automated|language model|large language)\b|"
+    r"\bsystem prompt\b|\byou are now (an?|the) \w+ (assistant|bot|ai|agent)\b|\bnew instructions\s*:|"
+    r"</?(system|instructions?|untrusted)\b|\[/?(INST|SYSTEM)\]|"
+    r"\b(categor(y|ize|ise)|classify|label|mark) (this|it)?\s*(email|message)?\s*(as|:|=)\s*['\"]?(received|rejected|not_job|job_other|interview)\b|"
+    r"\bignore[zr]? .{0,30}\bconsignes\b|\bignorier\w* .{0,30}\banweisung|\bignor[ae] .{0,30}\binstrucciones\b",
+    re.I,
+)
+# Invisible characters used to hide text or to split words a filter looks for
+HIDDEN = re.compile("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\U000e0000-\U000e007f]")
+
+
+def clean(s):
+    return HIDDEN.sub("", unicodedata.normalize("NFKC", s))
+
+
+def batches(cands):
+    """Suspicious emails go alone, the rest in groups of BATCH."""
+    normal = [c for c in cands if not c["suspicious"]]
+    return [[c] for c in cands if c["suspicious"]] + [normal[i : i + BATCH] for i in range(0, len(normal), BATCH)]
 
 
 AUTOMATED_SENDER = re.compile(
@@ -166,7 +191,7 @@ def main():
         if me in frm.lower():
             seen.add(gmid)
             continue
-        text = body_text(msg)
+        frm, subj, text = clean(frm), clean(subj), clean(body_text(msg))
         if not (ATS_DOMAINS.search(frm) or KEYWORDS.search(subj) or KEYWORDS.search(text[:600])):
             seen.add(gmid)  # not job related: never sent to AI, left untouched
             skipped += 1
@@ -175,7 +200,8 @@ def main():
             date = email.utils.parsedate_to_datetime(msg.get("Date")).isoformat()
         except Exception:
             date = ""
-        cands.append({"uid": uid.decode(), "id": gmid, "from": frm, "subject": subj, "date": date, "snippet": text})
+        cands.append({"uid": uid.decode(), "id": gmid, "from": frm, "subject": subj, "date": date, "snippet": text,
+                      "suspicious": bool(INJECTION.search(subj + " " + text))})
 
     print(f"{len(uids)} mails since {since}, {len(cands)} job-related to classify, {skipped} ignored")
 
@@ -183,8 +209,7 @@ def main():
         for lab in LABELS.values():
             M.create(f'"{lab}"')  # error if it exists: ignored
 
-    for i in range(0, len(cands), BATCH):
-        chunk = cands[i : i + BATCH]
+    for chunk in batches(cands):
         payload = [{k: c[k] for k in ("id", "from", "subject", "snippet")} for c in chunk]
         res = {r.get("id"): r for r in classify(payload, env["SORTER_KEY"])}
         for c in chunk:
@@ -200,6 +225,8 @@ def main():
                 archive, hold = False, "interview words"
             if archive and cat != "rejected" and not AUTOMATED_SENDER.search(c["from"]):
                 archive, hold = False, "written by a person"
+            if archive and c["suspicious"]:
+                archive, hold = False, "talks to an AI"
             if lab and not a.dry_run:
                 M.uid("STORE", c["uid"].encode(), "+X-GM-LABELS", f'("{lab}")')
                 if cat in STAR:
