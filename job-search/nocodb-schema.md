@@ -14,6 +14,8 @@ Status values: New, To contact, Needs contact, Queued, Scheduled, Sent, Replied,
 
 **Resumes** (one row per resume PDF): Label, Key (file name without .pdf, also the Resume variant in Outreach), Good for, Not for, Projects shown, File, Updated on. Read it to choose a resume for a role or program.
 
+**Hackathon plan** (one row per step): Step, Phase, Start, Due, Who (Firas / Claude / Both), Status (To do / Done), Done on, Done when (the check to run before ticking it), Notes, Sort. The Hackathon page of the dashboard shows it as a timeline and a checklist, and ticking a step there changes Status and Done on.
+
 ## Base: LinkedIn Applications (Claude)
 
 **Applications**: Company, Role, Location, Status (Sent / Needs Firas / Skipped / Interview / Rejected / Offer), Channel, Resume (a Key from Resumes, or LinkedIn stored), Salary asked, Contact, Notes, Answers (cover letter and the answers typed on the form, word for word), Applied on, Job link, Website (company site, so the lead finder never cold-emails a company already applied to).

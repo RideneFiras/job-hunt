@@ -6,7 +6,7 @@ Exported from a self-hosted n8n (v2). Credentials are referenced by id only; no 
 |---|---|---|
 | `pipeline.json` | Job Search · Pipeline: lead finder, drafter, sender, reply watcher, stats endpoint, one lane each | schedules + webhook |
 | `mail-sorter-classify.json` | Classifies a batch of emails for the mail sorter (GPT-4.1 mini through OpenRouter), returns category + confidence | webhook, key-checked |
-| `dashboard.json` | Serves the dashboard page and its JSON data, refuses anything not coming over Tailscale | webhook |
+| `dashboard.json` | Serves the dashboard page and its JSON data, saves its buttons (opportunities, hackathon steps), refuses anything not coming over Tailscale | webhook |
 | `opportunities-checker.json` | Reads 6 program sites, Devpost AI hackathons and the EA opportunities board, then each program's own page. Claude Haiku lists every eligibility rule, code enforces the hard limits (age, years, visa, fees, closed), Claude Sonnet checks the good ones again. Every verdict goes to NocoDB, the best 8 per run to Telegram. Hackathons are saved but not sent, because their country rules can't be read from the server. A manual run checks everything and saves nothing. Put your own profile and birth date in `Prepare the check`, and the sites in `Sites to follow` | schedule, 3 times a day |
 | `telegram-assistant.agent.json` | Configuration of the n8n Agent I talk to on Telegram: instructions, its read-only tools (applications, connections, companies, outreach, opportunities, job emails, resumes), `send_resume`, which sends me one of my own resumes, and the one tool that writes (`update_connection`) | Telegram |
 | `agent-tool-job-emails.json` | Sub-workflow the assistant calls to read the mail sorter log | called by the agent |

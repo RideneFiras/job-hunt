@@ -200,7 +200,7 @@
    ],
    "parameters": {
     "mode": "runOnceForAllItems",
-    "jsCode": "function L(n){ try { return $(n).first().json.list || []; } catch (e) { return []; } }\nfunction reason(n){ n = (n||'').toLowerCase();\n  if (/german|dutch|french|spanish|swedish|finnish|danish|polish|croatian|greek|portuguese|czech|norwegian|italian|lithuanian|slovak|hungarian|romanian|bulgarian|estonian|latvian|turkish|language|fluent|native/.test(n)) return 'Language required';\n  if (/permit|eu citizen|authori|visa|right to work|eu passport/.test(n)) return 'EU work permit';\n  if (/aggregat|fetchjobs|third.party|repost|ipracuj/.test(n)) return 'Aggregator';\n  if (/senior|years|experience|yrs/.test(n)) return 'Seniority / years';\n  if (/student|intern|thesis|werkstudent/.test(n)) return 'Student / intern only';\n  if (/on.?site|location|onsite|office/.test(n)) return 'Location';\n  return 'Other'; }\nconst d = s => (s || '').toString().slice(0, 10);\n// days are Tunis days (UTC+1, no summer time)\nconst dt = s => { const t = Date.parse(s); return isNaN(t) ? d(s) : new Date(t + 36e5).toISOString().slice(0, 10); };\n// an email that only asks to verify an account is not an answer from the company\nconst cat = m => m.category === 'action' && /verif|vérif|activat|one.?time|passcode|bestätig/i.test(m.subject || '') ? 'account' : m.category;\nconst cut = (s, n) => (s || '').toString().slice(0, n);\nconst apps = L('Get Applications').map(a => ({ id: a.Id, d: d(a['Applied on'] || a.CreatedAt), status: a.Status, company: a.Company, role: a.Role, channel: a.Channel, loc: a.Location || '', link: a['Job link'] || '', notes: cut(a.Notes, 220), answers: cut(a.Answers, 8000), reason: a.Status === 'Skipped' ? reason(a.Notes) : '' }));\nconst conns = L('Get Connections').map(c => ({ d: d(c['Sent on'] || c.CreatedAt), status: c.Status, company: c.Company, name: c.Name, title: cut(c.Title, 90), why: cut(c.Why, 140), profile: c.Profile || '', msg: !!String(c.Messages || '').trim() }));\nconst companies = L('Get Companies').map(c => ({ d: d(c.CreatedAt), status: c.Status, addedBy: c['Added by'], fit: c['Fit score'], name: c.Name }));\nconst outreach = L('Get Outreach').map(o => ({ created: d(o.CreatedAt), sent: d(o['Sent at']), sched: d(o['Scheduled for']), status: o.Status, type: o.Type, company: o['Company name'], to: o.To, subject: cut(o.Subject, 120), error: cut(o.Error, 140) }));\nconst opps = L('Get Opportunities').map(o => ({ id: o.Id, d: d(o.CreatedAt), title: o.Title, link: o.Link || '', verdict: o.Verdict, category: o.Category, status: o.Status, why: cut(o.Why, 500), deadline: /^\\d{4}-\\d\\d-\\d\\d/.test(o.Deadline || '') ? d(o.Deadline) : '', where: o.Where || '', funding: cut(o.Funding, 160), source: o.Source || '', notes: cut(o.Notes, 500) }));\nlet mail = [];\ntry {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  mail = buf.toString('utf8').split('\\n').filter(Boolean).map(l => { try { const m = JSON.parse(l); return { d: dt(m.date || m.ts), category: cat(m), company: m.company, role: m.role || '', subject: cut(m.subject, 140), from: cut((m.from || '').replace(/<.*>/, '').trim(), 60), archived: !!m.archived, kept: m.kept_because || '' }; } catch (e) { return null; } }).filter(Boolean);\n} catch (e) {}\nlet errors = [];\ntry {\n  const t = $('Error Log Text').first().json.errorsText || '';\n  errors = t.split('\\n').filter(Boolean).map(l => { try { const e = JSON.parse(l); return { d: d(e.ts), ts: e.ts, workflow: e.workflow, node: e.node, message: cut(e.message, 200), execId: e.execId }; } catch (x) { return null; } }).filter(Boolean);\n} catch (e) {}\nlet q = {};\ntry { q = $('Data Request').first().json.query || {}; } catch (e) {}\nif (q.summary) {\n  // the same answer can be an email and an application row: count it once\n  const key = c => String(c || '').toLowerCase().replace(/[^a-z0-9]/g, '');\n  const same = (a, b) => { a = key(a); b = key(b); return !!a && !!b && (a.startsWith(b) || b.startsWith(a)); };\n  const once = (kind, st) => { const m = mail.filter(x => x.category === kind); return m.length + apps.filter(a => a.status === st && !m.some(x => same(x.company, a.company))).length; };\n  const applied = apps.filter(a => /Sent|Interview|Rejected|Offer/.test(a.status)).length;\n  const cold = outreach.filter(o => ['Sent', 'Replied', 'Bounced'].includes(o.status)).length;\n  return [{ json: {\n    sent: applied + cold, applications: applied, cold_emails: cold,\n    interviews: once('interview', 'Interview'),\n    rejections: once('rejected', 'Rejected'),\n    needs_you: mail.filter(m => /^(action|interview)$/.test(m.category)).length + apps.filter(a => a.status === 'Needs Firas' && !outreach.some(o => same(o.company, a.company))).length\n  } }];\n}\nconst sent = (() => { try { return $('Data Request').first().json.headers['x-dashboard']; } catch (e) { return ''; } })(), pageKey = $getWorkflowStaticData('global').pageKey;\nif (!pageKey || sent !== pageKey) return [{ json: { error: 'Reload the page' } }];\nreturn [{ json: { apps, conns, companies, outreach, opps, mail, errors } }];"
+    "jsCode": "function L(n){ try { return $(n).first().json.list || []; } catch (e) { return []; } }\nfunction reason(n){ n = (n||'').toLowerCase();\n  if (/german|dutch|french|spanish|swedish|finnish|danish|polish|croatian|greek|portuguese|czech|norwegian|italian|lithuanian|slovak|hungarian|romanian|bulgarian|estonian|latvian|turkish|language|fluent|native/.test(n)) return 'Language required';\n  if (/permit|eu citizen|authori|visa|right to work|eu passport/.test(n)) return 'EU work permit';\n  if (/aggregat|fetchjobs|third.party|repost|ipracuj/.test(n)) return 'Aggregator';\n  if (/senior|years|experience|yrs/.test(n)) return 'Seniority / years';\n  if (/student|intern|thesis|werkstudent/.test(n)) return 'Student / intern only';\n  if (/on.?site|location|onsite|office/.test(n)) return 'Location';\n  return 'Other'; }\nconst d = s => (s || '').toString().slice(0, 10);\n// days are Tunis days (UTC+1, no summer time)\nconst dt = s => { const t = Date.parse(s); return isNaN(t) ? d(s) : new Date(t + 36e5).toISOString().slice(0, 10); };\n// an email that only asks to verify an account is not an answer from the company\nconst cat = m => m.category === 'action' && /verif|vérif|activat|one.?time|passcode|bestätig/i.test(m.subject || '') ? 'account' : m.category;\nconst cut = (s, n) => (s || '').toString().slice(0, n);\nconst apps = L('Get Applications').map(a => ({ id: a.Id, d: d(a['Applied on'] || a.CreatedAt), status: a.Status, company: a.Company, role: a.Role, channel: a.Channel, loc: a.Location || '', link: a['Job link'] || '', notes: cut(a.Notes, 220), answers: cut(a.Answers, 8000), reason: a.Status === 'Skipped' ? reason(a.Notes) : '' }));\nconst conns = L('Get Connections').map(c => ({ d: d(c['Sent on'] || c.CreatedAt), status: c.Status, company: c.Company, name: c.Name, title: cut(c.Title, 90), why: cut(c.Why, 140), profile: c.Profile || '', msg: !!String(c.Messages || '').trim() }));\nconst companies = L('Get Companies').map(c => ({ d: d(c.CreatedAt), status: c.Status, addedBy: c['Added by'], fit: c['Fit score'], name: c.Name }));\nconst outreach = L('Get Outreach').map(o => ({ created: d(o.CreatedAt), sent: d(o['Sent at']), sched: d(o['Scheduled for']), status: o.Status, type: o.Type, company: o['Company name'], to: o.To, subject: cut(o.Subject, 120), error: cut(o.Error, 140) }));\nconst opps = L('Get Opportunities').map(o => ({ id: o.Id, d: d(o.CreatedAt), title: o.Title, link: o.Link || '', verdict: o.Verdict, category: o.Category, status: o.Status, why: cut(o.Why, 500), deadline: /^\\d{4}-\\d\\d-\\d\\d/.test(o.Deadline || '') ? d(o.Deadline) : '', where: o.Where || '', funding: cut(o.Funding, 160), source: o.Source || '', notes: cut(o.Notes, 500) }));\nconst plan = L('Get Plan').map(p => ({ id: p.Id, step: p.Step, phase: p.Phase, start: d(p.Start), due: d(p.Due), who: p.Who, status: p.Status, done: d(p['Done on']), when: cut(p['Done when'], 300), notes: cut(p.Notes, 400) }));\nlet mail = [];\ntry {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  mail = buf.toString('utf8').split('\\n').filter(Boolean).map(l => { try { const m = JSON.parse(l); return { d: dt(m.date || m.ts), category: cat(m), company: m.company, role: m.role || '', subject: cut(m.subject, 140), from: cut((m.from || '').replace(/<.*>/, '').trim(), 60), archived: !!m.archived, kept: m.kept_because || '' }; } catch (e) { return null; } }).filter(Boolean);\n} catch (e) {}\nlet errors = [];\ntry {\n  const t = $('Error Log Text').first().json.errorsText || '';\n  errors = t.split('\\n').filter(Boolean).map(l => { try { const e = JSON.parse(l); return { d: d(e.ts), ts: e.ts, workflow: e.workflow, node: e.node, message: cut(e.message, 200), execId: e.execId }; } catch (x) { return null; } }).filter(Boolean);\n} catch (e) {}\nlet q = {};\ntry { q = $('Data Request').first().json.query || {}; } catch (e) {}\nif (q.summary) {\n  // the same answer can be an email and an application row: count it once\n  const key = c => String(c || '').toLowerCase().replace(/[^a-z0-9]/g, '');\n  const same = (a, b) => { a = key(a); b = key(b); return !!a && !!b && (a.startsWith(b) || b.startsWith(a)); };\n  const once = (kind, st) => { const m = mail.filter(x => x.category === kind); return m.length + apps.filter(a => a.status === st && !m.some(x => same(x.company, a.company))).length; };\n  const applied = apps.filter(a => /Sent|Interview|Rejected|Offer/.test(a.status)).length;\n  const cold = outreach.filter(o => ['Sent', 'Replied', 'Bounced'].includes(o.status)).length;\n  return [{ json: {\n    sent: applied + cold, applications: applied, cold_emails: cold,\n    interviews: once('interview', 'Interview'),\n    rejections: once('rejected', 'Rejected'),\n    needs_you: mail.filter(m => /^(action|interview)$/.test(m.category)).length + apps.filter(a => a.status === 'Needs Firas' && !outreach.some(o => same(o.company, a.company))).length\n  } }];\n}\nconst sent = (() => { try { return $('Data Request').first().json.headers['x-dashboard']; } catch (e) { return ''; } })(), pageKey = $getWorkflowStaticData('global').pageKey;\nif (!pageKey || sent !== pageKey) return [{ json: { error: 'Reload the page' } }];\nreturn [{ json: { apps, conns, companies, outreach, opps, plan, mail, errors } }];"
    }
   },
   {
@@ -314,7 +314,7 @@
     640
    ],
    "parameters": {
-    "jsCode": "// Only these three statuses, and only one row at a time\nconst key = $getWorkflowStaticData('global').pageKey;\nif (!key || $input.first().json.headers['x-dashboard'] !== key) throw new Error('Wrong page key');\nconst b = $input.first().json.body || {}, id = Number(b.id);\nif (!Number.isInteger(id) || id < 1 || !['New', 'Applied', 'Skipped'].includes(b.status)) throw new Error('Bad request');\nreturn [{ json: { Id: id, Status: b.status } }];"
+    "jsCode": "// Two kinds of buttons: an opportunity (three statuses) and a step of the hackathon plan (done or not). One row at a time.\nconst key = $getWorkflowStaticData('global').pageKey;\nif (!key || $input.first().json.headers['x-dashboard'] !== key) throw new Error('Wrong page key');\nconst b = $input.first().json.body || {}, id = Number(b.id);\nif (!Number.isInteger(id) || id < 1) throw new Error('Bad request');\nif (b.plan === true) {\n  if (typeof b.done !== 'boolean') throw new Error('Bad request');\n  const today = new Date(Date.now() + 36e5).toISOString().slice(0, 10); // Tunis\n  return [{ json: { table: 'mnnjtm9xc3e7tcs', row: { Id: id, Status: b.done ? 'Done' : 'To do', 'Done on': b.done ? today : null } } }];\n}\nif (!['New', 'Applied', 'Skipped'].includes(b.status)) throw new Error('Bad request');\nreturn [{ json: { table: 'm4qo2g5yolhv3j2', row: { Id: id, Status: b.status } } }];"
    }
   },
   {
@@ -328,13 +328,13 @@
    ],
    "parameters": {
     "method": "PATCH",
-    "url": "http://nocodb:8080/api/v2/tables/m4qo2g5yolhv3j2/records",
+    "url": "=http://nocodb:8080/api/v2/tables/{{ $json.table }}/records",
     "authentication": "genericCredentialType",
     "genericAuthType": "httpHeaderAuth",
     "sendBody": true,
     "contentType": "json",
     "specifyBody": "json",
-    "jsonBody": "={{ JSON.stringify($json) }}",
+    "jsonBody": "={{ JSON.stringify($json.row) }}",
     "options": {
      "timeout": 10000
     }
@@ -357,7 +357,7 @@
    ],
    "parameters": {
     "respondWith": "json",
-    "responseBody": "={{ JSON.stringify({ ok: true, id: $('Check Button').first().json.Id, status: $('Check Button').first().json.Status }) }}",
+    "responseBody": "={{ JSON.stringify({ ok: true, id: $('Check Button').first().json.row.Id, status: $('Check Button').first().json.row.Status }) }}",
     "options": {}
    }
   },
@@ -373,6 +373,30 @@
    "parameters": {
     "jsCode": "// The page gets a private key that only this workflow knows. Without it, no data and no buttons,\n// so another website open in the same browser can't use them.\nconst sd = $getWorkflowStaticData('global');\nif (!sd.pageKey) sd.pageKey = Array.from({ length: 4 }, () => Math.random().toString(36).slice(2)).join('');\nconst html = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8').replace('__PAGE_KEY__', sd.pageKey);\nreturn [{ json: {}, binary: { data: await this.helpers.prepareBinaryData(Buffer.from(html, 'utf8'), 'index.html', 'text/html') } }];"
    }
+  },
+  {
+   "id": "e1b2c3d4-0000-4000-8000-000000000001",
+   "name": "Get Plan",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    896,
+    576
+   ],
+   "parameters": {
+    "url": "http://nocodb:8080/api/v2/tables/mnnjtm9xc3e7tcs/records?limit=200&sort=Sort",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth"
+   },
+   "executeOnce": true,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   },
+   "onError": "continueRegularOutput",
+   "alwaysOutputData": true
   }
  ],
  "connections": {
@@ -501,7 +525,7 @@
    "main": [
     [
      {
-      "node": "Read Error Log",
+      "node": "Get Plan",
       "type": "main",
       "index": 0
      }
@@ -546,6 +570,17 @@
     [
      {
       "node": "Send Page",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Get Plan": {
+   "main": [
+    [
+     {
+      "node": "Read Error Log",
       "type": "main",
       "index": 0
      }

@@ -51,11 +51,19 @@ details[open] .chev{transform:rotate(90deg)}
 .opp-body{min-width:0;overflow-wrap:anywhere}
 .answers{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:.5rem;padding:.6rem .75rem;border-left:2px solid var(--tblr-border-color);color:var(--tblr-body-color)}
 @media(min-width:768px) and (max-width:1399px){#nav{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;min-width:0}header .navbar-brand{padding-right:.5rem!important}#nav .nav-link{padding:.4rem .45rem;white-space:nowrap}#nav .nav-link .ti{display:none}#upd,#rangeBox>span{display:none!important}}
+.plan-row{display:flex;gap:.75rem;padding:.7rem 1rem;border-top:1px solid var(--tblr-border-color);cursor:pointer;margin:0}
+.plan-row:hover{background:rgba(255,255,255,.03)}
+.plan-row .form-check-input{flex:0 0 auto;width:1.35rem;height:1.35rem;margin:0;cursor:pointer}
+.plan-row.done .plan-t{text-decoration:line-through;color:var(--tblr-secondary)}
+.plan-row.next{box-shadow:inset 3px 0 0 #4299e1}
+.plan-body{min-width:0;flex:1 1 auto;overflow-wrap:anywhere}
+.plan-when{flex:0 0 auto;text-align:right}
 .empty-note{color:var(--tblr-secondary);font-size:.85rem;padding:.75rem 1rem}
-body.blur :is(#tApps,#tConns,#tMail,#tOut,#dayBody) td:not(.text-end):not(:has(.badge)):not(:has(a[href^='#day'])),body.blur #tApps .answers,body.blur #oppList .opp-mine,body.blur #oppList .fw-bold>a,body.blur .todo-item .fw-medium,body.blur .todo-item .text-truncate{filter:blur(11px)}
+body.blur :is(#tApps,#tConns,#tMail,#tOut,#dayBody) td:not(.text-end):not(:has(.badge)):not(:has(a[href^='#day'])),body.blur #tApps .answers,body.blur #oppList .opp-mine,body.blur #oppList .fw-bold>a,body.blur :is(.plan-t,.plan-x),body.blur .todo-item .fw-medium,body.blur .todo-item .text-truncate{filter:blur(11px)}
 </style>
 </head>
 <body data-bs-theme="dark">
+<div id="toast" role="status"></div>
 <div class="page">
 <header class="navbar navbar-expand-md d-print-none sticky-top">
  <div class="container-xl">
@@ -65,6 +73,7 @@ body.blur :is(#tApps,#tConns,#tMail,#tOut,#dayBody) td:not(.text-end):not(:has(.
    <li class="nav-item"><a class="nav-link" href="#day"><i class="ti ti-calendar-event me-1"></i>Day</a></li>
    <li class="nav-item"><a class="nav-link" href="#linkedin"><i class="ti ti-brand-linkedin me-1"></i>LinkedIn</a></li>
    <li class="nav-item"><a class="nav-link" href="#programs"><i class="ti ti-rocket me-1"></i>Opportunities</a></li>
+   <li class="nav-item"><a class="nav-link" href="#hackathon"><i class="ti ti-flag me-1"></i>Hackathon</a></li>
    <li class="nav-item"><a class="nav-link" href="#email"><i class="ti ti-mail-forward me-1"></i>Cold email</a></li>
    <li class="nav-item"><a class="nav-link" href="#inbox"><i class="ti ti-inbox me-1"></i>Inbox</a></li>
    <li class="nav-item"><a class="nav-link" href="#automation"><i class="ti ti-settings-automation me-1"></i>Automation</a></li>
@@ -82,6 +91,7 @@ body.blur :is(#tApps,#tConns,#tMail,#tOut,#dayBody) td:not(.text-end):not(:has(.
 <div class="page-wrapper"><div class="page-body"><div class="container-xl">
 
 <section class="view" id="v-overview">
+ <div id="planTeaser"></div>
  <div class="row row-deck row-cards" id="kpis"></div>
  <div class="card mt-3"><div class="mini" id="mini"></div></div>
  <div class="row row-deck row-cards mt-0">
@@ -127,7 +137,17 @@ body.blur :is(#tApps,#tConns,#tMail,#tOut,#dayBody) td:not(.text-end):not(:has(.
   <div class="input-icon" id="qOppsBox"><span class="input-icon-addon"><i class="ti ti-search"></i></span><input class="form-control form-control-sm" placeholder="Name, place or type" id="qOpps"></div>
  </div>
  <div id="oppList"></div>
- <div id="toast" role="status"></div>
+</section>
+
+<section class="view" id="v-hackathon">
+ <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <div class="me-auto"><div class="page-pretitle">Twilio Voice AI Hackathon</div><h2 class="page-title mb-0">Hackathon plan</h2></div>
+  <span id="planState"></span>
+ </div>
+ <div class="card mb-3"><div class="mini" id="planNums"></div></div>
+ <div class="row row-deck row-cards mb-3" id="planNext"></div>
+ <div class="card mb-3"><div class="card-header"><h3 class="card-title">Timeline</h3><div class="card-actions text-secondary small">Click a bar to see its steps</div></div><div class="card-body"><div id="cPlan" style="height:320px"></div></div></div>
+ <div id="planList"></div>
 </section>
 
 <section class="view" id="v-email">
@@ -343,6 +363,44 @@ function drawOpps(){if(!D)return;var q=document.getElementById('qOpps').value.to
  document.getElementById('oppsN').textContent=rows.length;document.getElementById('oppSrcN').textContent=(D.opps||[]).filter(function(o){return oppKind(o)===OPPF&&o.source==='LinkedIn feed'}).length;
  document.getElementById('oppList').innerHTML=rows.length?rows.map(oppCard).join(''):'<div class="card"><div class="empty-note">'+(q?'Nothing matches that search.':'Nothing here yet.')+'</div></div>'}
 
+// ---------------- Hackathon plan ----------------
+var PLAN_SUBMIT='2027-01-18',PLAN_DEADLINE='2027-01-25'; // our own date, then the last evening (closes 26 January, 02:00 in Tunis)
+function planDone(p){return p.status==='Done'}
+function planPhases(){var m={},o=[];(D.plan||[]).forEach(function(p){if(!m[p.phase]){m[p.phase]={name:p.phase,rows:[]};o.push(m[p.phase])}m[p.phase].rows.push(p)});
+ o.forEach(function(f){f.start=f.rows.map(function(p){return p.start}).sort()[0];f.due=f.rows.map(function(p){return p.due}).sort().pop();f.done=f.rows.filter(planDone).length;f.late=f.rows.some(function(p){return !planDone(p)&&p.due<today()});
+  f.color=f.done===f.rows.length?K.interview:f.late?K.rejected:f.start<=today()||f.done?K.app:K.skip});return o}
+function planNext(who){return (D.plan||[]).find(function(p){return !planDone(p)&&who.indexOf(p.who)>=0})}
+function planState(){var P=D.plan||[],late=P.filter(function(p){return !planDone(p)&&p.due<today()}).length,early=P.filter(function(p){return planDone(p)&&p.due>today()}).length;
+ return late?badge(late+(late===1?' step late':' steps late'),K.rejected):P.length&&P.every(planDone)?badge('All done',K.interview):early?badge('Ahead: '+early+(early===1?' step':' steps')+' done early',K.interview):badge('On schedule',K.app)}
+function planDue(p){var n=daysLeft(p.due);return planDone(p)?'<span class="text-secondary">done '+nice(p.done).replace(/^\w+ /,'')+'</span>':n<0?'<span style="color:'+K.rejected+'">'+(-n)+(n===-1?' day late':' days late')+'</span>':n===0?'<span style="color:'+K.action+'">today</span>':nice(p.due)}
+function planWho(p){return badge(p.who==='Firas'?'You':p.who==='Both'?'You and Claude':p.who,p.who==='Claude'?K.conn:p.who==='Both'?K.lead:K.action)}
+function renderPlanTeaser(){var el=document.getElementById('planTeaser'),p=planNext(['Firas','Both']);
+ el.innerHTML=p?'<a class="card card-link mb-3 text-reset text-decoration-none" href="#hackathon"><div class="card-body py-2 d-flex flex-wrap align-items-center gap-2"><i class="ti ti-flag" style="color:'+K.app+'"></i><span class="text-secondary">Hackathon, your next step:</span><span class="fw-bold plan-t">'+esc(p.step)+'</span><span class="small">'+planDue(p)+'</span><span class="ms-md-auto">'+planState()+'</span></div></a>':''}
+function renderPlan(){var P=D.plan||[],F=planPhases(),done=P.filter(planDone).length,me=planNext(['Firas','Both']),cl=planNext(['Claude']);
+ document.getElementById('planState').innerHTML=P.length?planState():'';
+ if(!P.length){document.getElementById('planNums').innerHTML='';document.getElementById('planNext').innerHTML='';document.getElementById('planList').innerHTML='<div class="card"><div class="empty-note">The plan could not be read. Try again in a minute.</div></div>';apex('cPlan',{chart:{type:'bar',height:'100%'},series:[]});return}
+ var left=function(d){var n=daysLeft(d);return n<0?'passed':n===0?'today':n===1?'1 day':n+' days'};
+ document.getElementById('planNums').innerHTML=[['ti-checklist','Steps done',done+' of '+P.length,'<div class="progress progress-sm mt-2"><div class="progress-bar" style="width:'+100*done/P.length+'%;background:'+K.interview+'"></div></div>',K.interview],
+  ['ti-target-arrow','Our submit date',left(PLAN_SUBMIT),nice(PLAN_SUBMIT),K.app],['ti-clock-exclamation','Real deadline',left(PLAN_DEADLINE),'closes 26 January, 02:00 in Tunis',K.rejected]]
+  .map(function(m){return '<div><div class="text-secondary small"><i class="ti '+m[0]+' me-1" style="color:'+m[4]+'"></i>'+m[1]+'</div><div class="v">'+m[2]+'</div><div class="text-secondary small">'+m[3]+'</div></div>'}).join('');
+ var next=function(p,title,c){return '<div class="col-md-6"><div class="card"><div class="card-body"><div class="d-flex align-items-center gap-2 mb-2"><span class="small fw-bold" style="color:'+c+'">'+title+'</span><span class="ms-auto small">'+(p?planDue(p):'')+'</span></div>'+
+  (p?'<div class="h3 mb-1 plan-t">'+esc(p.step)+'</div><div class="plan-x"><span class="text-secondary">Done when:</span> '+esc(p.when)+'</div>'+(p.notes?'<div class="text-secondary small mt-1 plan-x">'+esc(p.notes)+'</div>':'')+'<button class="btn btn-sm btn-primary mt-3" data-plan="'+p.id+'" data-done="1"><i class="ti ti-check me-1"></i>Checked, it works</button>':'<div class="text-secondary">Nothing left here.</div>')+'</div></div></div>'};
+ document.getElementById('planNext').innerHTML=next(me,'Your next step',K.action)+next(cl,"Claude's next step",K.conn);
+ var ms=function(d){return Date.parse(d+'T00:00:00Z')},small=window.innerWidth<600,line=function(d,c,t){return{x:ms(d)+432e5,borderColor:c,strokeDashArray:0,label:{text:t,orientation:'horizontal',borderColor:c,style:{background:c,color:'#fff',fontSize:'11px'}}}};
+ apex('cPlan',{chart:{type:'rangeBar',height:'100%',events:{dataPointSelection:function(e,c,cfg){var d=document.getElementById('ph'+cfg.dataPointIndex);d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'})}}},
+  series:[{name:'Plan',data:F.map(function(f){return{x:f.name,y:[ms(f.start),ms(f.due)+864e5],fillColor:f.color}})}],plotOptions:{bar:{horizontal:true,barHeight:'55%',borderRadius:4}},
+  xaxis:{type:'datetime',min:ms(F[0].start)-864e5,labels:{format:'d MMM',datetimeUTC:true}},yaxis:{labels:{maxWidth:small?110:180,style:{fontSize:small?'11px':'13px'}}},grid:{padding:{top:14},xaxis:{lines:{show:true}}},
+  annotations:{xaxis:[line(today(),K.action,'Today'),line(PLAN_DEADLINE,K.rejected,'Deadline')]},legend:{show:false},
+  tooltip:{custom:function(o){var f=F[o.dataPointIndex];return '<div class="px-2 py-1 small"><b>'+esc(f.name)+'</b><br>'+nice(f.start)+' to '+nice(f.due)+'<br>'+f.done+' of '+f.rows.length+' steps done</div>'}}});
+ var open={};document.querySelectorAll('#planList details').forEach(function(d){open[d.id]=d.open});
+ document.getElementById('planList').innerHTML=F.map(function(f,i){var id='ph'+i,cur=[me,cl].some(function(p){return p&&p.phase===f.name}),op=id in open?open[id]:cur;
+  return '<details class="card mb-2" id="'+id+'" style="scroll-margin-top:70px"'+(op?' open':'')+'><summary class="card-body py-3 d-flex align-items-center gap-2"><i class="ti ti-chevron-right chev"></i><span class="dot" style="background:'+f.color+'"></span><span class="fw-bold">'+esc(f.name)+'</span><span class="text-secondary small d-none d-sm-inline">'+nice(f.start).replace(/^\w+ /,'')+' to '+nice(f.due).replace(/^\w+ /,'')+'</span><span class="ms-auto text-secondary small">'+f.done+' of '+f.rows.length+'</span></summary>'+
+  f.rows.map(function(p){return '<label class="plan-row'+(planDone(p)?' done':p===me||p===cl?' next':'')+'"><input class="form-check-input" type="checkbox" data-plan="'+p.id+'"'+(planDone(p)?' checked':'')+'><div class="plan-body"><div class="fw-medium plan-t">'+esc(p.step)+'</div><div class="small plan-x"><span class="text-secondary">Done when:</span> '+esc(p.when)+'</div>'+(p.notes?'<div class="text-secondary small plan-x">'+esc(p.notes)+'</div>':'')+'</div><div class="plan-when small">'+planDue(p)+'<div class="mt-1">'+planWho(p)+'</div></div></label>'}).join('')+'</details>'}).join('')}
+function setPlan(id,done){var p=(D.plan||[]).find(function(x){return x.id===id});if(!p)return;document.querySelectorAll('[data-plan="'+id+'"]').forEach(function(b){b.disabled=true});
+ fetch('job-dashboard-opportunity',{method:'POST',headers:{'Content-Type':'application/json','x-dashboard':PAGE_KEY},body:JSON.stringify({plan:true,id:id,done:done})}).then(function(r){return r.json()}).then(function(j){if(!j.ok)throw new Error();
+  p.status=done?'Done':'To do';p.done=done?today():'';renderPlan();toast('<span class="text-nowrap">'+(done?'Done:':'Back on the list:')+'</span><span class="text-truncate">'+esc(p.step)+'</span>')})
+ .catch(function(){renderPlan();toast('<i class="ti ti-alert-triangle text-danger"></i> Not saved. Check that Tailscale is on, then try again.')})}
+
 // ---------------- Cold email ----------------
 function renderEmail(){var s=S(),days=daysBack(RANGE),inG=s.queued.filter(function(o){return o.status==='Scheduled'}).length;
  document.getElementById('emailNote').innerHTML='<i class="ti ti-info-circle me-2"></i>n8n sends one email at a time on weekdays, 08:00 to 17:00 Tunis time, starting '+longDay(SEND_START)+', within a daily cap that grows each week. '+(s.queued.length-inG)+' emails are waiting in n8n'+(inG?', and '+inG+' more are already scheduled in Gmail':'')+'.';
@@ -376,8 +434,8 @@ function renderAutomation(){var s=S();
 function route(){if(!D)return;var h=(location.hash||'#overview').slice(1).split('/'),v=h[0]||'overview';if(!document.getElementById('v-'+v))v='overview';
  document.querySelectorAll('.view').forEach(function(s){s.classList.toggle('active',s.id==='v-'+v)});
  document.querySelectorAll('#nav .nav-link').forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+v);if(a.classList.contains('active')){var n=document.getElementById('nav');n.scrollLeft=a.offsetLeft-n.offsetLeft-40}});
- document.getElementById('rangeBox').style.visibility=(v==='day'||v==='automation'||v==='programs')?'hidden':'visible';
- if(v==='overview')renderOverview();else if(v==='day')renderDay(h[1]||DAY||lastActive());else if(v==='linkedin'){if(h[1]!==undefined)APPF=decodeURIComponent(h[1]);renderLinkedIn()}else if(v==='programs'){OPPF=h[1]||'';renderPrograms()}else if(v==='email')renderEmail();
+ document.getElementById('rangeBox').style.visibility=(v==='day'||v==='automation'||v==='programs'||v==='hackathon')?'hidden':'visible';
+ if(v==='overview'){renderPlanTeaser();renderOverview()}else if(v==='day')renderDay(h[1]||DAY||lastActive());else if(v==='linkedin'){if(h[1]!==undefined)APPF=decodeURIComponent(h[1]);renderLinkedIn()}else if(v==='programs'){OPPF=h[1]||'';renderPrograms()}else if(v==='hackathon')renderPlan();else if(v==='email')renderEmail();
  else if(v==='inbox'){MAILF=h[1]||'';renderInbox()}else renderAutomation()}
 window.addEventListener('hashchange',function(){route();if(location.hash==='#needs')document.getElementById('todo').closest('.card').scrollIntoView({block:'center'});else window.scrollTo(0,0)});
 document.getElementById('range').onclick=function(e){var b=e.target.closest('button');if(!b)return;RANGE=+b.dataset.d;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('active',x===b)});route()};
@@ -391,6 +449,8 @@ document.getElementById('dayPick').onchange=function(){if(this.value)openDay(thi
 document.getElementById('qApps').oninput=drawApps;
 document.getElementById('qOpps').oninput=drawOpps;
 document.addEventListener('click',function(e){var b=e.target.closest('[data-opp]');if(b)setOpp(+b.dataset.opp,b.dataset.s,!!b.dataset.undo)});
+document.addEventListener('click',function(e){var b=e.target.closest('button[data-plan]');if(b)setPlan(+b.dataset.plan,true)});
+document.addEventListener('change',function(e){if(e.target.matches('input[data-plan]'))setPlan(+e.target.dataset.plan,e.target.checked)});
 document.getElementById('fOppSrc').onclick=function(e){var b=e.target.closest('button');if(!b)return;OPPSRC=b.dataset.src;renderPrograms()};
 document.getElementById('fOpps').onclick=function(e){var b=e.target.closest('button');if(!b)return;location.hash='#programs'+(b.dataset.f?'/'+b.dataset.f:'')};
 document.addEventListener('keydown',function(e){if(!/^#day/.test(location.hash)||/INPUT|SELECT/.test(document.activeElement.tagName))return;if(e.key==='ArrowLeft')openDay(shift(DAY,-1));if(e.key==='ArrowRight'&&DAY<today())openDay(shift(DAY,1))});
