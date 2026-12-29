@@ -67,7 +67,7 @@
     80
    ],
    "parameters": {
-    "jsCode": "// Only three actions exist, and only Status, Accepted on and Messages are ever written.\nconst req = $('When called by the agent').first().json;\nconst row = $input.first().json || {};\nconst action = String(req.action || '').toLowerCase().trim();\nconst plain = s => String(s || '').normalize('NFD').replace(/[^a-zA-Z ]/g, '').toLowerCase().split(' ').filter(w => w.length > 1);\nconst stop = result => [{ json: { write: false, bubble: false, result } }];\nif (!['accepted', 'sent', 'show'].includes(action)) return stop('Nothing changed: action must be accepted, sent or show.');\nif (!row.Id || Number(row.Id) !== Number(req.id)) return stop('Nothing changed: no connection has this Id. Look it up in read_connections first.');\nconst has = plain(row.Name);\nif (!plain(req.name).some(w => has.includes(w))) return stop('Nothing changed: Id ' + row.Id + ' is ' + row.Name + ', not ' + req.name + '. Look it up again.');\nconst today = new Date(Date.now() + 36e5).toISOString().slice(0, 10);\nconst draft = String(row['First message'] || '').trim();\nconst old = String(row.Messages || '').trim();\nconst who = row.Name + ' (' + (row.Company || '') + ')';\nconst patch = { Id: row.Id };\nlet result;\nif (action === 'show') result = draft ? 'The saved message for ' + who + ' is in its own bubble.' : 'No first message is saved for ' + who + '.';\nif (action === 'accepted') {\n  if (row.Status !== 'Accepted') patch.Status = 'Accepted';\n  if (!row['Accepted on']) patch['Accepted on'] = today;\n  result = who + ' is marked as accepted. ' + (old ? 'Something was already sent to them, see Messages.' : draft ? 'The message to send is in its own bubble.' : 'No first message is saved for them.');\n}\nif (action === 'sent') {\n  if (row.Status !== 'Accepted') patch.Status = 'Accepted';\n  if (!row['Accepted on']) patch['Accepted on'] = today;\n  if (old) result = who + ' already has a message on record, so nothing was added to it.';\n  else { patch.Messages = 'Sent ' + today + ':\\n\\n' + (draft || '(text not saved)'); result = 'Saved: the first message to ' + who + ' was sent on ' + today + '.'; }\n}\nconst bubble = !!draft && (action === 'show' || (action === 'accepted' && !old));\nreturn [{ json: { write: Object.keys(patch).length > 1, patch, bubble, draft, result } }];"
+    "jsCode": "// Only three actions exist, and only Status, Accepted on and Messages are ever written.\nconst req = $('When called by the agent').first().json;\nconst row = $('Read Connection').first().json || {};\nconst apps = $input.first().json.list;\nconst action = String(req.action || '').toLowerCase().trim();\nconst plain = s => String(s || '').normalize('NFD').replace(/[^a-zA-Z ]/g, '').toLowerCase().split(' ').filter(w => w.length > 1);\nconst stop = result => [{ json: { write: false, bubble: false, result } }];\nif (!['accepted', 'sent', 'show'].includes(action)) return stop('Nothing changed: action must be accepted, sent or show.');\nif (!row.Id || Number(row.Id) !== Number(req.id)) return stop('Nothing changed: no connection has this Id. Look it up in read_connections first.');\nconst has = plain(row.Name);\nif (!plain(req.name).some(w => has.includes(w))) return stop('Nothing changed: Id ' + row.Id + ' is ' + row.Name + ', not ' + req.name + '. Look it up again.');\nconst today = new Date(Date.now() + 36e5).toISOString().slice(0, 10);\nconst draft = String(row['First message'] || '').trim();\nconst old = String(row.Messages || '').trim();\nconst who = row.Name + ' (' + (row.Company || '') + ')';\n// Rejected there, with nothing else still open: he does not want to write to them.\nconst key = String(row.Company || '').toLowerCase().split(/[ ,(]/)[0];\nconst mine = (Array.isArray(apps) ? apps : []).filter(a => key && String(a.Company || '').toLowerCase().includes(key));\nconst rejected = mine.length > 0 && mine.every(a => a.Status === 'Rejected');\nconst noMessage = 'The application there was rejected, so no message goes to them.';\nconst unsure = Array.isArray(apps) ? '' : ' I could not check whether the application was rejected, so check that first.';\nconst patch = { Id: row.Id };\nlet result;\nif (action === 'show') result = rejected ? who + ': ' + noMessage : draft ? 'The saved message for ' + who + ' is in its own bubble.' + unsure : 'No first message is saved for ' + who + '.';\nif (action === 'accepted') {\n  if (row.Status !== 'Accepted') patch.Status = 'Accepted';\n  if (!row['Accepted on']) patch['Accepted on'] = today;\n  result = who + ' is marked as accepted. ' + (old ? 'Something was already sent to them, see Messages.' : rejected ? noMessage : draft ? 'The message to send is in its own bubble.' + unsure : 'No first message is saved for them.');\n}\nif (action === 'sent') {\n  if (row.Status !== 'Accepted') patch.Status = 'Accepted';\n  if (!row['Accepted on']) patch['Accepted on'] = today;\n  if (old) result = who + ' already has a message on record, so nothing was added to it.';\n  else { patch.Messages = 'Sent ' + today + ':\\n\\n' + (draft || '(text not saved)'); result = 'Saved: the first message to ' + who + ' was sent on ' + today + '.'; }\n}\nconst bubble = !!draft && !rejected && (action === 'show' || (action === 'accepted' && !old));\nreturn [{ json: { write: Object.keys(patch).length > 1, patch, bubble, draft, result } }];"
    }
   },
   {
@@ -198,6 +198,33 @@
    "parameters": {
     "jsCode": "const p = $('Plan Update').first().json;\nlet failed = false;\ntry { failed = p.bubble && !$('Send Message Bubble').first().json.ok; } catch (e) { failed = p.bubble; }\nreturn [{ json: failed ? { result: p.result + ' But the bubble could not be sent: give him the draft below word for word.', draft: p.draft } : { result: p.result } }];"
    }
+  },
+  {
+   "id": "e399c596-f76a-4268-a7a2-7de722e61fd3",
+   "name": "Read Applications",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.4,
+   "position": [
+    330,
+    180
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "http://nocodb:8080/api/v2/tables/m8ckczoronyz8dd/records?where=(Status,neq,Skipped)&fields=Company,Role,Status&limit=1000",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "options": {
+     "timeout": 20000
+    }
+   },
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   },
+   "onError": "continueRegularOutput",
+   "alwaysOutputData": true
   }
  ],
  "connections": {
@@ -206,17 +233,6 @@
     [
      {
       "node": "Read Connection",
-      "type": "main",
-      "index": 0
-     }
-    ]
-   ]
-  },
-  "Read Connection": {
-   "main": [
-    [
-     {
-      "node": "Plan Update",
       "type": "main",
       "index": 0
      }
@@ -286,6 +302,28 @@
     [
      {
       "node": "Result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read Connection": {
+   "main": [
+    [
+     {
+      "node": "Read Applications",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read Applications": {
+   "main": [
+    [
+     {
+      "node": "Plan Update",
       "type": "main",
       "index": 0
      }
