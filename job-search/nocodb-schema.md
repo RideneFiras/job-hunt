@@ -12,8 +12,10 @@ Status values: New, To contact, Needs contact, Queued, Scheduled, Sent, Replied,
 
 **Opportunities** (fellowships, programs, grants, one row per post checked): Title, Verdict (yes / maybe / no), Category, Status (New / Interested / Applying / Applied / Skipped / Expired), Why, Deadline (YYYY-MM-DD), Where, Funding, Link, Source, Published, Notes. The dashboard buttons change Status.
 
+**Resumes** (one row per resume PDF): Label, Key (file name without .pdf, also the Resume variant in Outreach), Good for, Not for, Projects shown, File, Updated on. Read it to choose a resume for a role or program.
+
 ## Base: LinkedIn Applications (Claude)
 
-**Applications**: Company, Role, Location, Status (Sent / Needs Firas / Skipped / Interview / Rejected / Offer), Channel, Resume (ops / insurance / docs / cx / devtools / LinkedIn stored), Salary asked, Contact, Notes, Answers (cover letter and the answers typed on the form, word for word), Applied on, Job link, Website (company site, so the lead finder never cold-emails a company already applied to).
+**Applications**: Company, Role, Location, Status (Sent / Needs Firas / Skipped / Interview / Rejected / Offer), Channel, Resume (a Key from Resumes, or LinkedIn stored), Salary asked, Contact, Notes, Answers (cover letter and the answers typed on the form, word for word), Applied on, Job link, Website (company site, so the lead finder never cold-emails a company already applied to).
 
 **Connections**: Name, Title, Company, Status (Pending / Accepted / Ignored), Why, Sent on, Accepted on, Profile, About (who they are), First message (the draft to send once they accept, written when the request goes out), Messages (what was really sent and any reply).
