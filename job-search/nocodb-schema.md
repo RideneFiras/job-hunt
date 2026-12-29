@@ -10,7 +10,7 @@ Status values: New, To contact, Needs contact, Queued, Scheduled, Sent, Replied,
 
 **Outreach** (one row per email, linked to Companies): Subject, Company name, To, From, Type (first email / follow-up), Status (Queued / Scheduled / Sent / Failed / Bounced / Replied), Scheduled for, Sent at, Resume variant, Resume file, Body, Reply, Message ID, Error.
 
-**Opportunities** (fellowships, programs, grants, one row per post checked): Title, Verdict (yes / maybe / no), Category, Status (New / Interested / Applying / Applied / Skipped / Expired), Why, Deadline (YYYY-MM-DD), Where, Funding, Link, Source, Published, Notes. The dashboard buttons change Status.
+**Opportunities** (fellowships, programs, grants, one row per post checked): Title, Verdict (yes / maybe / no), Category, Status (New / Interested / Applying / Applied / Skipped / Expired), Why, Deadline (YYYY-MM-DD), Where, Funding, Link, Source, Published, Notes. The dashboard buttons change Status. Rows found by hand in the LinkedIn feed have Source = "LinkedIn feed", and the dashboard has a filter for them.
 
 **Resumes** (one row per resume PDF): Label, Key (file name without .pdf, also the Resume variant in Outreach), Good for, Not for, Projects shown, File, Updated on. Read it to choose a resume for a role or program.
 
