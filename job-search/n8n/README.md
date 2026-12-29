@@ -16,6 +16,7 @@ Exported from a self-hosted n8n (v2). Credentials are referenced by id only; no 
 ## How the pipeline finds and writes
 
 - Sources: 8 startup news feeds. A weekly recap is read deal by deal. A strong lead whose article has no link to the company is saved as Needs contact, to look up by hand.
+- New leads get the status New and wait. Nothing is written to them until someone sets them to To contact, or writes and queues the email by hand.
 - The writer gets the company's own homepage and my `llms.txt` (facts about my projects). Every number in the text must exist in one of them. If the project sentence fails a check, a fixed one is used.
 - Client names are filtered out before the writer sees anything. Put your own in `Prepare website and facts` and `Assemble, style-check, schedule`.
 - The models think before they answer, and that counts toward `max_tokens`. With a low limit the answer comes back empty.
