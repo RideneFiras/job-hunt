@@ -1,0 +1,188 @@
+{
+  "name": "Claude tool · NocoDB",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodes": [
+    {
+      "id": "c1b2c3d4-0000-4000-8000-000000000001",
+      "name": "Request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "table",
+              "type": "string"
+            },
+            {
+              "name": "action",
+              "type": "string"
+            },
+            {
+              "name": "where",
+              "type": "string"
+            },
+            {
+              "name": "fields",
+              "type": "string"
+            },
+            {
+              "name": "limit",
+              "type": "number"
+            },
+            {
+              "name": "rows",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c1b2c3d4-0000-4000-8000-000000000002",
+      "name": "Check Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Reads, adds and updates rows. There is no delete on purpose, and only these tables exist.\nconst TABLES = { applications: 'm8ckczoronyz8dd', connections: 'mc939b3nfs1g69u', companies: 'mhrm6y2bqvv2thq', outreach: 'm09vuywqnrifyxd', opportunities: 'm4qo2g5yolhv3j2', resumes: 'm83lzhs8dgyk0dc' };\nconst q = $input.first().json;\nconst id = TABLES[String(q.table || '').toLowerCase().trim()];\nif (!id) throw new Error('Unknown table. Use: ' + Object.keys(TABLES).join(', '));\nconst base = 'http://nocodb:8080/api/v2/tables/' + id + '/records';\nconst action = String(q.action || '').toLowerCase().trim();\nif (action === 'read') {\n  const p = ['limit=' + Math.min(Number(q.limit) || 25, 1000)];\n  if (q.where) p.push('where=' + encodeURIComponent(q.where));\n  if (q.fields) p.push('fields=' + encodeURIComponent(q.fields));\n  return [{ json: { read: true, url: base + '?' + p.join('&') } }];\n}\nif (action !== 'add' && action !== 'update') throw new Error('Unknown action. Use: read, add, update');\nconst rows = [].concat(JSON.parse(q.rows || '[]'));\nif (!rows.length || rows.length > 50) throw new Error('rows must hold 1 to 50 rows');\nif (action === 'update' && rows.some(r => !Number.isInteger(r.Id))) throw new Error('Every updated row needs its Id');\nif (action === 'add' && rows.some(r => 'Id' in r)) throw new Error('New rows must not carry an Id');\nreturn [{ json: { read: false, url: base, method: action === 'add' ? 'POST' : 'PATCH', rows } }];"
+      }
+    },
+    {
+      "id": "c1b2c3d4-0000-4000-8000-000000000003",
+      "name": "Read?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.read }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "c1b2c3d4-0000-4000-8000-000000000004",
+      "name": "Read Rows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        -100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ql1rF4ugeZffBoeo",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "id": "c1b2c3d4-0000-4000-8000-000000000005",
+      "name": "Write Rows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        100
+      ],
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.rows) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ql1rF4ugeZffBoeo",
+          "name": "Header Auth account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Request": {
+      "main": [
+        [
+          {
+            "node": "Check Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Request": {
+      "main": [
+        [
+          {
+            "node": "Read?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read?": {
+      "main": [
+        [
+          {
+            "node": "Read Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

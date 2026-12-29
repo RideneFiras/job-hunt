@@ -12,6 +12,7 @@ Exported from a self-hosted n8n (v2). Credentials are referenced by id only; no 
 | `agent-tool-job-emails.json` | Sub-workflow the assistant calls to read the mail sorter log | called by the agent |
 | `agent-tool-connection-update.json` | Sub-workflow behind `update_connection`: marks one connection as accepted or messaged and sends the saved first message as its own Telegram bubble, ready to copy. No message is handed over if the application there was rejected. Code checks that the id and the name match, and only Status, Accepted on and Messages can be written | called by the agent |
 | `agent-tool-send-resume.json` | Sub-workflow behind `send_resume`: takes the key of a row in the Resumes table and sends that PDF to my own chat. A key that is not in the table sends nothing | called by the agent |
+| `claude-tool-nocodb.json` | Lets Claude Code read, add and update rows in the job search tables through n8n instead of a browser tab. Fixed list of tables, no delete | called by Claude Code |
 | `alerts-workflow-errors.json` | Error workflow for the others: appends to a log file and emails me | error trigger |
 
 ## How the pipeline finds and writes
