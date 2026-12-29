@@ -1,0 +1,8 @@
+[Unit]
+Description=Sort job emails (triggered by n8n when new mail arrives)
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=YOUR_USER
+ExecStart=/bin/sh -c '/usr/bin/flock /home/YOUR_USER/.mailsort/lock /usr/bin/python3 /home/YOUR_USER/mailsort.py >> /home/YOUR_USER/.mailsort/cron.log 2>&1'

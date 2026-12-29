@@ -1,0 +1,107 @@
+{
+ "name": "Agent tool · Job emails (read-only)",
+ "nodes": [
+  {
+   "id": "aaa91868-658f-40d8-841c-bf2070f49cc8",
+   "name": "When called by the agent",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1.1,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {
+    "inputSource": "workflowInputs",
+    "workflowInputs": {
+     "values": [
+      {
+       "name": "days",
+       "type": "number"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "9407099f-5445-4802-8e4e-db6f6b0cc7bc",
+   "name": "Read Mail Log",
+   "type": "n8n-nodes-base.readWriteFile",
+   "typeVersion": 1.1,
+   "position": [
+    220,
+    0
+   ],
+   "parameters": {
+    "operation": "read",
+    "fileSelector": "/home/node/.n8n-files/mailsort/log.jsonl"
+   }
+  },
+  {
+   "id": "99574aa0-caab-4b45-ab72-2e9da5484385",
+   "name": "Log Text",
+   "type": "n8n-nodes-base.extractFromFile",
+   "typeVersion": 1.1,
+   "position": [
+    440,
+    0
+   ],
+   "parameters": {
+    "operation": "text",
+    "binaryPropertyName": "data",
+    "destinationKey": "text"
+   }
+  },
+  {
+   "id": "26cf1cde-f51e-48e6-b46d-32deb362b476",
+   "name": "Recent job emails",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    660,
+    0
+   ],
+   "parameters": {
+    "jsCode": "const days = Number($('When called by the agent').first().json.days) || 7;\nconst text = String($input.first().json.text || '');\nconst since = Date.now() - days * 864e5;\nconst rows = text.split('\\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch (e) { return null; } })\n  .filter(r => r && Date.parse(r.date || r.ts) >= since)\n  .map(r => ({ date: r.date, from: r.from, subject: r.subject, category: r.category, company: r.company, role: r.role }));\nreturn [{ json: { days, count: rows.length, emails: rows.slice(-100) } }];"
+   }
+  }
+ ],
+ "connections": {
+  "When called by the agent": {
+   "main": [
+    [
+     {
+      "node": "Read Mail Log",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read Mail Log": {
+   "main": [
+    [
+     {
+      "node": "Log Text",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Log Text": {
+   "main": [
+    [
+     {
+      "node": "Recent job emails",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "availableInMCP": true
+ }
+}

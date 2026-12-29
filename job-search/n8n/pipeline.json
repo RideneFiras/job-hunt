@@ -1309,6 +1309,40 @@
      "name": "Header Auth account"
     }
    }
+  },
+  {
+   "id": "2589b36a-ed23-457c-b10f-44130f829f9f",
+   "name": "New mail signal",
+   "type": "n8n-nodes-base.convertToFile",
+   "typeVersion": 1.1,
+   "position": [
+    264,
+    1920
+   ],
+   "parameters": {
+    "operation": "toText",
+    "sourceProperty": "date"
+   },
+   "onError": "continueRegularOutput",
+   "executeOnce": true
+  },
+  {
+   "id": "41ed145f-617e-4504-a047-f4a9582209ed",
+   "name": "Run mail sorter now",
+   "type": "n8n-nodes-base.readWriteFile",
+   "typeVersion": 1.1,
+   "position": [
+    488,
+    1920
+   ],
+   "parameters": {
+    "operation": "write",
+    "fileName": "/home/node/.n8n-files/mailsort/trigger",
+    "options": {}
+   },
+   "notes": "Writing this file makes the server run mailsort.py at once (systemd mailsort.path). Hourly cron is the backup.",
+   "notesInFlow": false,
+   "onError": "continueRegularOutput"
   }
  ],
  "connections": {
@@ -1640,6 +1674,11 @@
       "node": "Get contacted companies",
       "type": "main",
       "index": 0
+     },
+     {
+      "node": "New mail signal",
+      "type": "main",
+      "index": 0
      }
     ]
    ]
@@ -1742,6 +1781,17 @@
      }
     ]
    ]
+  },
+  "New mail signal": {
+   "main": [
+    [
+     {
+      "node": "Run mail sorter now",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
   }
  },
  "settings": {
@@ -1750,6 +1800,7 @@
   "saveDataSuccessExecution": "all",
   "saveManualExecutions": true,
   "availableInMCP": true,
+  "errorWorkflow": "bEj9AjWm5VIklX2D",
   "timeSavedPerExecution": 5
  }
 }

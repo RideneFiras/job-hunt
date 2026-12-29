@@ -22,7 +22,7 @@
 .mini .v{font-size:1.25rem;font-weight:700}
 .stat-tile .card-body{min-height:76px}
 .stat-tile .lbl{white-space:nowrap}
-.table td.trunc{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.table td.trunc{min-width:240px;max-width:420px;white-space:normal;overflow-wrap:anywhere}
 .clickable{cursor:pointer}
 .clickable:hover td{background:rgba(255,255,255,.03)}
 .todo-item{display:flex;gap:.75rem;align-items:flex-start;padding:.6rem 0;border-bottom:1px solid var(--tblr-border-color)}
@@ -326,6 +326,6 @@ function load(){document.getElementById('upd').textContent='Updating';fetch('job
  .catch(function(e){document.getElementById('loading').innerHTML='<i class="ti ti-alert-triangle text-danger"></i> Could not load data ('+esc(e.message)+'). Are you on Tailscale?';document.getElementById('upd').textContent='Load failed'})}
 document.getElementById('refresh').onclick=load;
 if(/[?&]blur=1/.test(location.search))document.body.classList.add('blur');
-load();setInterval(load,300000);
+load();let lastLoad=Date.now();const _load=load;load=function(){lastLoad=Date.now();return _load.apply(this,arguments)};setInterval(()=>{if(document.visibilityState==="visible")load()},300000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&Date.now()-lastLoad>300000)load()});
 </script>
 </body></html>

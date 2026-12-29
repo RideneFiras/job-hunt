@@ -118,6 +118,7 @@
  "settings": {
   "executionOrder": "v1",
   "availableInMCP": true,
+  "errorWorkflow": "bEj9AjWm5VIklX2D",
   "timeSavedPerExecution": 3
  }
 }

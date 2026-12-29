@@ -386,6 +386,9 @@
  },
  "settings": {
   "executionOrder": "v1",
-  "availableInMCP": true
+  "availableInMCP": true,
+  "errorWorkflow": "bEj9AjWm5VIklX2D",
+  "saveDataSuccessExecution": "none",
+  "saveManualExecutions": false
  }
 }

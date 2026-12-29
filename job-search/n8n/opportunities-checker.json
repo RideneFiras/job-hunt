@@ -1,0 +1,295 @@
+{
+ "name": "Opportunities · OFY checker",
+ "nodes": [
+  {
+   "id": "854a0791-fba7-4e12-8f9e-bedaba3d11d2",
+   "name": "3 times a day",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "cronExpression",
+       "expression": "0 0 8,13,19 * * *"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "ffd9d401-5d54-4847-bad7-ecfcf189bf64",
+   "name": "Read OFY feed",
+   "type": "n8n-nodes-base.rssFeedRead",
+   "typeVersion": 1.1,
+   "position": [
+    220,
+    0
+   ],
+   "parameters": {
+    "url": "https://opportunitiesforyouth.org/feed/",
+    "options": {}
+   },
+   "retryOnFail": true,
+   "maxTries": 4,
+   "waitBetweenTries": 5000
+  },
+  {
+   "id": "17e82ee0-c0bd-42eb-92b3-10eb84c804e2",
+   "name": "Keep new posts",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    440,
+    0
+   ],
+   "parameters": {
+    "jsCode": "const sd = $getWorkflowStaticData('global');\nconst manual = $execution.mode === 'test'; // n8n returns 'test' or 'production' here\nconst seen = new Set(sd.seen || []);\nconst items = $input.all().map(i => i.json).filter(j => j.link);\nconst strip = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&#8217;|&rsquo;/g, \"'\").replace(/&amp;/g, '&').replace(/\\s+/g, ' ').trim();\n// First scheduled run with memory: posts up to the 2026-12-29 08:00 run were already checked and saved\nif (!sd.seen && !manual) items.filter(j => Date.parse(j.isoDate || j.pubDate || 0) <= Date.parse('2026-12-29T07:00:00Z')).forEach(j => seen.add(j.link));\nconst fresh = manual ? items : items.filter(j => !seen.has(j.link));\nif (!manual) { sd.seen = [...items.map(j => j.link), ...(sd.seen || [])].filter((v, i, a) => a.indexOf(v) === i).slice(0, 400); }\nconst PROFILE = \"Your profile here: nationality and where you live, education, work experience, languages, age limits, what you can pay for yourself, interests.\";\nconst RULES = \"Decide if Firas is ELIGIBLE and if it FITS him. Read the eligibility section carefully.\\nverdict \\\"yes\\\": he meets every stated requirement (nationality or residence, education status, experience, location) AND it fits his interests.\\nverdict \\\"maybe\\\": eligible but one thing is unknown (age limit, unclear country list, degree field) or the fit is partial.\\nverdict \\\"no\\\": any hard blocker: limited to citizens or residents of countries he is not from (US, EU, UK, Canada, Commonwealth, specific African countries that exclude Tunisia), must already be in a specific city or country he does not live in without funding (for example must be based in Washington DC), currently enrolled students only, PhD or PhD students only, high school, women only, organisations or NGOs or companies only, a field unrelated to him (medicine, arts, agriculture, law only), or the deadline has passed.\\nToday is {{TODAY}}.\\nAnswer ONLY JSON: {\\\"verdict\\\":\\\"yes|maybe|no\\\",\\\"why\\\":\\\"one short sentence, plain English, no em dashes\\\",\\\"deadline\\\":\\\"YYYY-MM-DD or empty\\\",\\\"where\\\":\\\"Remote or City, Country\\\",\\\"paid\\\":\\\"short, for example $1,000 stipend, fully funded, unpaid\\\",\\\"category\\\":\\\"one of: Fellowship, Job / Internship, Scholarship, Training / Course, Conference / Event, Competition / Grant, Other\\\"}\".replace('{{TODAY}}', new Date().toISOString().slice(0, 10));\nreturn fresh.map(j => {\n  const text = (j['content:encodedSnippet'] || strip(j['content:encoded'] || j.content || j.contentSnippet)).slice(0, 9000);\n  return { json: { title: j.title, link: j.link, pubDate: j.isoDate || j.pubDate || '', manual, req: { model: 'anthropic/claude-haiku-5.5', temperature: 0, max_tokens: 1500, response_format: { type: 'json_object' }, messages: [ { role: 'system', content: 'You check opportunities for one person.\\n\\nPERSON:\\n' + PROFILE + '\\n\\n' + RULES }, { role: 'user', content: 'TITLE: ' + j.title + '\\n\\nPOST:\\n' + text } ] } } };\n});"
+   }
+  },
+  {
+   "id": "ec15dc37-fd5d-404c-9a76-58c0a8c38884",
+   "name": "Check eligibility (Claude Haiku)",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    660,
+    0
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "openRouterApi",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.req) }}",
+    "options": {
+     "timeout": 60000
+    }
+   },
+   "credentials": {
+    "openRouterApi": {
+     "id": "1bvO5N5zT4UsIYDZ",
+     "name": "OpenRouter account"
+    }
+   },
+   "retryOnFail": true,
+   "maxTries": 4,
+   "waitBetweenTries": 5000
+  },
+  {
+   "id": "d1c50465-263c-485b-8061-613c2420a895",
+   "name": "Keep yes and maybe",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    880,
+    0
+   ],
+   "parameters": {
+    "jsCode": "const out = [];\n$input.all().forEach((it, i) => {\n  const src = $('Keep new posts').all()[i].json;\n  let v = {};\n  try { const c = it.json.choices[0].message.content; v = JSON.parse(c.replace(/^[^{]*/, '').replace(/[^}]*$/, '')); } catch (e) { v = { verdict: 'maybe', why: 'Could not read the check, look yourself.' }; }\n  const verdict = String(v.verdict || '').toLowerCase();\n  const row = { title: src.title, link: src.link, verdict, why: v.why || '', deadline: v.deadline || '', where: v.where || '', paid: v.paid || '', manual: src.manual };\n  if (src.manual) { out.push({ json: row }); return; }\n  if (verdict === 'yes' || verdict === 'maybe') {\n    row.text = (verdict === 'yes' ? 'You qualify' : 'Maybe') + ': ' + src.title + '\\n\\n' + row.why + '\\n' + [row.where, row.paid, row.deadline ? 'Deadline ' + row.deadline : ''].filter(Boolean).join(' | ') + '\\n' + src.link;\n    out.push({ json: row });\n  }\n});\nreturn out;"
+   }
+  },
+  {
+   "id": "2fb79809-2697-4658-a59a-e92e59a61771",
+   "name": "Only when scheduled",
+   "type": "n8n-nodes-base.filter",
+   "typeVersion": 2.2,
+   "position": [
+    1100,
+    0
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "08bc506c-a0c8-4911-88a3-2c502425f5db",
+       "leftValue": "={{ $json.manual }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "false",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "e4dc26c3-d9d3-4803-9951-683083ebb8f1",
+   "name": "Telegram Firas",
+   "type": "n8n-nodes-base.telegram",
+   "typeVersion": 1.2,
+   "position": [
+    1320,
+    0
+   ],
+   "parameters": {
+    "chatId": "YOUR_TELEGRAM_CHAT_ID",
+    "text": "={{ $json.text }}",
+    "additionalFields": {
+     "appendAttribution": false,
+     "disable_web_page_preview": true
+    }
+   },
+   "credentials": {
+    "telegramApi": {
+     "id": "OqlJdc53J4mNbjYZ",
+     "name": "Telegram account"
+    }
+   },
+   "webhookId": "9e669942-531d-4d5f-bca5-90361299d119",
+   "retryOnFail": true,
+   "maxTries": 4,
+   "waitBetweenTries": 5000
+  },
+  {
+   "id": "8e6f4ae0-aef1-4688-bbb4-49f5e7579ae3",
+   "name": "CRM rows",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    880,
+    220
+   ],
+   "parameters": {
+    "jsCode": "const CATS = [\"Fellowship\",\"Job / Internship\",\"Scholarship\",\"Training / Course\",\"Conference / Event\",\"Competition / Grant\",\"Other\"];\nreturn $input.all().map((it, i) => {\n  const src = $('Keep new posts').all()[i].json;\n  let v = {};\n  try { const c = it.json.choices[0].message.content; v = JSON.parse(c.replace(/^[^{]*/, '').replace(/[^}]*$/, '')); } catch (e) { v = { verdict: 'maybe', why: 'Could not read the check, look yourself.' }; }\n  let verdict = String(v.verdict || '').toLowerCase(); if (!['yes','maybe','no'].includes(verdict)) verdict = 'maybe';\n  const cat = CATS.find(x => x.toLowerCase() === String(v.category || '').toLowerCase()) || 'Other';\n  return { json: { Title: src.title, Link: src.link, Verdict: verdict, Category: cat, Status: verdict === 'no' ? 'Skipped' : 'New', Why: v.why || '', Deadline: v.deadline || '', Where: v.where || '', Funding: v.paid || '', Source: 'Opportunities for Youth', Published: String(src.pubDate || '').slice(0, 10) } };\n});"
+   }
+  },
+  {
+   "id": "27b8fae7-efd4-4a12-b595-04c360ea31b1",
+   "name": "Save to Opportunities (NocoDB)",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1100,
+    220
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "http://nocodb:8080/api/v2/tables/m4qo2g5yolhv3j2/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json) }}",
+    "options": {}
+   },
+   "retryOnFail": true,
+   "maxTries": 3,
+   "waitBetweenTries": 3000,
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  }
+ ],
+ "connections": {
+  "3 times a day": {
+   "main": [
+    [
+     {
+      "node": "Read OFY feed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read OFY feed": {
+   "main": [
+    [
+     {
+      "node": "Keep new posts",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Keep new posts": {
+   "main": [
+    [
+     {
+      "node": "Check eligibility (Claude Haiku)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Check eligibility (Claude Haiku)": {
+   "main": [
+    [
+     {
+      "node": "Keep yes and maybe",
+      "type": "main",
+      "index": 0
+     },
+     {
+      "node": "CRM rows",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Keep yes and maybe": {
+   "main": [
+    [
+     {
+      "node": "Only when scheduled",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Only when scheduled": {
+   "main": [
+    [
+     {
+      "node": "Telegram Firas",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "CRM rows": {
+   "main": [
+    [
+     {
+      "node": "Save to Opportunities (NocoDB)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "availableInMCP": true,
+  "errorWorkflow": "bEj9AjWm5VIklX2D",
+  "timezone": "Africa/Tunis"
+ }
+}

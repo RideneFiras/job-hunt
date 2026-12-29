@@ -29,6 +29,10 @@ The server is on my Tailscale network. On the new machine: install Tailscale, lo
 | n8n | public URL behind Cloudflare Tunnel, and on the tailnet |
 | NocoDB | tailnet only |
 | Dashboard | tailnet only, `/webhook/job-dashboard` on the n8n port |
-| Mail sorter | cron on the server, `~/mailsort.py` |
+| Telegram assistant | n8n Agent, private to my Telegram account |
+| Opportunities checker | n8n, 08:00, 13:00 and 19:00 |
+| Mail sorter | `~/mailsort.py` on the server, started by n8n on new mail (`mailsort.path`), hourly cron backup |
 
 To change the dashboard: edit `job-search/dashboard/index.html`, then copy it to `/opt/n8n/files/dashboard/index.html` on the server.
+
+To refresh the README screenshots: open the dashboard with `?blur=1` at 1440 px wide and check that no name is readable before committing.
