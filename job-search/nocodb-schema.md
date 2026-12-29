@@ -16,4 +16,4 @@ Status values: New, To contact, Needs contact, Queued, Scheduled, Sent, Replied,
 
 **Applications**: Company, Role, Location, Status (Sent / Needs Firas / Skipped / Interview / Rejected / Offer), Channel, Resume (ops / insurance / docs / cx / devtools / LinkedIn stored), Salary asked, Contact, Notes, Answers (cover letter and the answers typed on the form, word for word), Applied on, Job link, Website (company site, so the lead finder never cold-emails a company already applied to).
 
-**Connections**: Name, Title, Company, Status (Pending / Accepted / Ignored), Why, Sent on, Accepted on, Profile, About (who they are), Messages (what was sent and any reply).
+**Connections**: Name, Title, Company, Status (Pending / Accepted / Ignored), Why, Sent on, Accepted on, Profile, About (who they are), First message (the draft to send once they accept, written when the request goes out), Messages (what was really sent and any reply).

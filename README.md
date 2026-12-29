@@ -37,7 +37,7 @@ Portfolio: [firasridene.tech](https://firasridene.tech) · GitHub: [RideneFiras]
 | **Mail sorter** | Labels every job email in Gmail (interview, action needed, rejected, confirmation) and archives only what is safe to archive | Python on the server, started by n8n |
 | **Applications** | Claude applies to posted jobs in my browser one listing at a time, on LinkedIn or on the company's own site, reads the description first, skips hard blockers, logs everything | Claude Code + Chrome |
 | **Dashboard** | One page for the whole search: what went out, what came back, what needs me, day by day | n8n webhook + Tabler + ApexCharts |
-| **Telegram assistant** | I ask it anything about the search from my phone ("who is this person who just accepted?", "did we apply to X?"). It looks the answer up in the database, read-only | n8n Agent + Claude Haiku |
+| **Telegram assistant** | I ask it anything about the search from my phone ("who is this person who just accepted?", "did we apply to X?"). It looks the answer up in the database. When someone accepts, it marks them as accepted and sends me the message prepared for them in its own bubble, ready to copy. That is the only thing it can change | n8n Agent + Claude Haiku |
 | **Opportunities checker** | Three times a day, reads new fellowships, programs, grants and AI hackathons from 8 sources, reads the program's own page, checks every rule against my profile (hard limits are enforced in code), has a stronger model check the good ones again, sends the best fits to Telegram. The dashboard lists them by deadline, with buttons to mark what I applied to | n8n + Claude Haiku and Sonnet |
 | **Alerts** | Any failed workflow run is logged and emailed to me | n8n error workflow |
 
@@ -63,7 +63,7 @@ flowchart LR
   end
   CL --> DB
   DB --> DASH["Dashboard"]
-  DB -->|read-only| AG["Assistant<br/>on Telegram"]
+  DB <-->|reads, marks accepted| AG["Assistant<br/>on Telegram"]
   SE -->|Gmail| OUT((companies))
   MS -->|labels, archive| GM[(Gmail)]
 ```

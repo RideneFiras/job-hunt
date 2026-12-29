@@ -1,0 +1,300 @@
+{
+ "name": "Agent tool · Connection update",
+ "nodes": [
+  {
+   "id": "cdc8781d-ca5e-467c-bfc9-5ad0b810b45b",
+   "name": "When called by the agent",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1.1,
+   "position": [
+    0,
+    80
+   ],
+   "parameters": {
+    "inputSource": "workflowInputs",
+    "workflowInputs": {
+     "values": [
+      {
+       "name": "id",
+       "type": "number"
+      },
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "action",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "6b752e39-1d53-463e-aaf4-77841854786f",
+   "name": "Read Connection",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.4,
+   "position": [
+    224,
+    80
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "=http://nocodb:8080/api/v2/tables/mc939b3nfs1g69u/records/{{ Number($json.id) || 0 }}",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "options": {
+     "timeout": 20000
+    }
+   },
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   },
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "id": "3af2defa-934b-443e-88d4-f7e73bd4e380",
+   "name": "Plan Update",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    448,
+    80
+   ],
+   "parameters": {
+    "jsCode": "// Only three actions exist, and only Status, Accepted on and Messages are ever written.\nconst req = $('When called by the agent').first().json;\nconst row = $input.first().json || {};\nconst action = String(req.action || '').toLowerCase().trim();\nconst plain = s => String(s || '').normalize('NFD').replace(/[^a-zA-Z ]/g, '').toLowerCase().split(' ').filter(w => w.length > 1);\nconst stop = result => [{ json: { write: false, bubble: false, result } }];\nif (!['accepted', 'sent', 'show'].includes(action)) return stop('Nothing changed: action must be accepted, sent or show.');\nif (!row.Id || Number(row.Id) !== Number(req.id)) return stop('Nothing changed: no connection has this Id. Look it up in read_connections first.');\nconst has = plain(row.Name);\nif (!plain(req.name).some(w => has.includes(w))) return stop('Nothing changed: Id ' + row.Id + ' is ' + row.Name + ', not ' + req.name + '. Look it up again.');\nconst today = new Date(Date.now() + 36e5).toISOString().slice(0, 10);\nconst draft = String(row['First message'] || '').trim();\nconst old = String(row.Messages || '').trim();\nconst who = row.Name + ' (' + (row.Company || '') + ')';\nconst patch = { Id: row.Id };\nlet result;\nif (action === 'show') result = draft ? 'The saved message for ' + who + ' is in its own bubble.' : 'No first message is saved for ' + who + '.';\nif (action === 'accepted') {\n  if (row.Status !== 'Accepted') patch.Status = 'Accepted';\n  if (!row['Accepted on']) patch['Accepted on'] = today;\n  result = who + ' is marked as accepted. ' + (old ? 'Something was already sent to them, see Messages.' : draft ? 'The message to send is in its own bubble.' : 'No first message is saved for them.');\n}\nif (action === 'sent') {\n  if (row.Status !== 'Accepted') patch.Status = 'Accepted';\n  if (!row['Accepted on']) patch['Accepted on'] = today;\n  if (old) result = who + ' already has a message on record, so nothing was added to it.';\n  else { patch.Messages = 'Sent ' + today + ':\\n\\n' + (draft || '(text not saved)'); result = 'Saved: the first message to ' + who + ' was sent on ' + today + '.'; }\n}\nconst bubble = !!draft && (action === 'show' || (action === 'accepted' && !old));\nreturn [{ json: { write: Object.keys(patch).length > 1, patch, bubble, draft, result } }];"
+   }
+  },
+  {
+   "id": "1b48755e-702a-408b-a1d5-34b49bd602e0",
+   "name": "Something to save?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    672,
+    80
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $json.write }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "id": "353cd993-c923-4f7c-b79a-c43f84685bdf",
+   "name": "Save Connection",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.4,
+   "position": [
+    896,
+    0
+   ],
+   "parameters": {
+    "method": "PATCH",
+    "url": "http://nocodb:8080/api/v2/tables/mc939b3nfs1g69u/records",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.patch) }}",
+    "options": {
+     "timeout": 20000
+    }
+   },
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   }
+  },
+  {
+   "id": "b735e3b7-cdcb-468a-ae8f-725c2e0be332",
+   "name": "Message to show?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1120,
+    80
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $('Plan Update').first().json.bubble }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "id": "4f34aa3b-8a09-4714-b869-1f0a471784e7",
+   "name": "Send Message Bubble",
+   "type": "n8n-nodes-base.telegram",
+   "typeVersion": 1.2,
+   "position": [
+    1344,
+    0
+   ],
+   "parameters": {
+    "resource": "message",
+    "operation": "sendMessage",
+    "chatId": "YOUR_TELEGRAM_CHAT_ID",
+    "text": "={{ $('Plan Update').first().json.draft.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+    "additionalFields": {
+     "appendAttribution": false,
+     "parse_mode": "HTML",
+     "disable_web_page_preview": true
+    }
+   },
+   "credentials": {
+    "telegramApi": {
+     "id": "OqlJdc53J4mNbjYZ",
+     "name": "Telegram account"
+    }
+   },
+   "onError": "continueRegularOutput"
+  },
+  {
+   "id": "d399def0-fbe3-439c-bbb9-9aa4b5d5d3aa",
+   "name": "Result",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1568,
+    80
+   ],
+   "parameters": {
+    "jsCode": "const p = $('Plan Update').first().json;\nlet failed = false;\ntry { failed = p.bubble && !$('Send Message Bubble').first().json.ok; } catch (e) { failed = p.bubble; }\nreturn [{ json: failed ? { result: p.result + ' But the bubble could not be sent: give him the draft below word for word.', draft: p.draft } : { result: p.result } }];"
+   }
+  }
+ ],
+ "connections": {
+  "When called by the agent": {
+   "main": [
+    [
+     {
+      "node": "Read Connection",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read Connection": {
+   "main": [
+    [
+     {
+      "node": "Plan Update",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Plan Update": {
+   "main": [
+    [
+     {
+      "node": "Something to save?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Something to save?": {
+   "main": [
+    [
+     {
+      "node": "Save Connection",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Message to show?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Save Connection": {
+   "main": [
+    [
+     {
+      "node": "Message to show?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Message to show?": {
+   "main": [
+    [
+     {
+      "node": "Send Message Bubble",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Send Message Bubble": {
+   "main": [
+    [
+     {
+      "node": "Result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "availableInMCP": true
+ }
+}
