@@ -1,6 +1,20 @@
+![Job search, automated: find, write, send, sort, see](docs/img/banner.png)
+
 # job-hunt
 
 My own job search, run as a small automation system on a home server.
+
+![n8n](https://img.shields.io/badge/n8n-EA4B71?style=flat-square&logo=n8n&logoColor=white)
+![NocoDB](https://img.shields.io/badge/NocoDB-4351E8?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
+![Claude](https://img.shields.io/badge/Claude-D97757?style=flat-square&logo=claude&logoColor=white)
+![OpenRouter](https://img.shields.io/badge/OpenRouter-6566F1?style=flat-square&logo=openrouter&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Debian](https://img.shields.io/badge/Debian-A81D33?style=flat-square&logo=debian&logoColor=white)
+![Gmail](https://img.shields.io/badge/Gmail-EA4335?style=flat-square&logo=gmail&logoColor=white)
+![Telegram](https://img.shields.io/badge/Telegram-26A5E4?style=flat-square&logo=telegram&logoColor=white)
+![Tailscale](https://img.shields.io/badge/Tailscale-242424?style=flat-square&logo=tailscale&logoColor=white)
+![Cloudflare](https://img.shields.io/badge/Cloudflare-F38020?style=flat-square&logo=cloudflare&logoColor=white)
 
 I'm Firas Ridene, an AI engineer from Tunis looking for a role in Europe. Applying by hand took me a full day for about 16 applications, so I did what I do with every repetitive process: mapped it, then automated the parts that don't need me. This repo is that system. It is personalized to me (my rules, my pipeline, my server), not a template, but every piece is readable and reusable.
 
@@ -8,7 +22,7 @@ Portfolio: [firasridene.tech](https://firasridene.tech) · GitHub: [RideneFiras]
 
 > **This repo is a showcase.** It holds the code, workflows and screenshots of the system. My personal information and context (application answers, writing notes, the current state of the search) live in a separate private repository.
 
-> **About the dashboard:** it is intentionally light, a single HTML file with no build step, because it runs on my home server: an old 2014 laptop (i3, 4 GB RAM) turned into a Debian box. How that server was built is in its own repo: [RideneFiras/homelab](https://github.com/RideneFiras/homelab).
+> **About the dashboard:** it is intentionally light, a single HTML file with no build step, because it runs on my home server: an old 2013 laptop (i3, 4 GB RAM) turned into a Debian box. How that server was built is in its own repo: [RideneFiras/homelab](https://github.com/RideneFiras/homelab).
 
 ![Dashboard overview](docs/img/dashboard-overview.png)
 
@@ -104,9 +118,20 @@ private/                    personal layer, only in the private repo
 
 This public repo is a showcase of the work. The full version, with my personal context (application answers, writing voice, Claude's memory of how I work, current state of the search, browser helper scripts), lives in a private repository. This copy is generated from it with everything personal removed.
 
-## Stack
+## Built with
 
-n8n · NocoDB · Python · Claude (Sonnet, Haiku) via OpenRouter · GPT-4.1 mini for classification · Gmail SMTP/IMAP · Docker · Tailscale · Cloudflare Tunnel · Tabler · ApexCharts · Claude Code with Chrome
+| Technology | What it does here |
+|---|---|
+| **n8n** (self-hosted) | Runs every flow: lead finder, drafter, sender, reply watcher, opportunities checker, alerts. Also serves the dashboard and hosts the Telegram assistant |
+| **NocoDB** (self-hosted) | The database behind everything: companies, emails, applications, connections, opportunities |
+| **Claude Sonnet and Haiku**, through OpenRouter | Sonnet writes the emails. Haiku scores leads, checks opportunities and answers on Telegram |
+| **GPT-4.1 mini**, through OpenRouter | Classifies incoming job emails |
+| **Python**, standard library only | The mail sorter |
+| **Gmail**, SMTP and IMAP | Sending, receiving and labelling |
+| **Claude Code** with Chrome | Applies to posted jobs, one listing at a time |
+| **Tabler, ApexCharts, Tabler Icons** | The dashboard, a single HTML file |
+| **Debian, Docker** | The [home server](https://github.com/RideneFiras/homelab) it all runs on |
+| **Tailscale, Cloudflare Tunnel** | Private access for me, a public address only for n8n |
 
 ## License
 
