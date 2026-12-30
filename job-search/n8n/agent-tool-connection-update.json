@@ -19,13 +19,16 @@
        "type": "number"
       },
       {
-       "name": "name"
+       "name": "name",
+       "type": "string"
       },
       {
-       "name": "action"
+       "name": "action",
+       "type": "string"
       },
       {
-       "name": "text"
+       "name": "text",
+       "type": "string"
       }
      ]
     }
@@ -68,7 +71,7 @@
     80
    ],
    "parameters": {
-    "jsCode": "// Only four actions exist, and only Status, Accepted on, Messages and First message are ever written.\nconst req = $('When called by the agent').first().json;\nconst row = $('Read Connection').first().json || {};\nconst apps = $input.first().json.list;\nconst action = String(req.action || '').toLowerCase().trim();\nconst plain = s => String(s || '').normalize('NFD').replace(/[^a-zA-Z ]/g, '').toLowerCase().split(' ').filter(w => w.length > 1);\nconst stop = result => [{ json: { write: false, bubble: false, result } }];\nif (!['accepted', 'sent', 'show', 'edit'].includes(action)) return stop('Nothing changed: action must be accepted, sent, show or edit.');\nif (!row.Id || Number(row.Id) !== Number(req.id)) return stop('Nothing changed: no connection has this Id. Look it up in read_connections first.');\nconst has = plain(row.Name);\nif (!plain(req.name).some(w => has.includes(w))) return stop('Nothing changed: Id ' + row.Id + ' is ' + row.Name + ', not ' + req.name + '. Look it up again.');\nconst today = new Date(Date.now() + 36e5).toISOString().slice(0, 10);\nlet draft = String(row['First message'] || '').trim();\nconst old = String(row.Messages || '').trim();\nconst who = row.Name + ' (' + (row.Company || '') + ')';\n// Rejected there, with nothing else still open: he does not want to write to them.\nconst key = String(row.Company || '').toLowerCase().split(/[ ,(]/)[0];\nconst mine = (Array.isArray(apps) ? apps : []).filter(a => key && String(a.Company || '').toLowerCase().includes(key));\nconst rejected = mine.length > 0 && mine.every(a => a.Status === 'Rejected');\nconst noMessage = 'The application there was rejected, so no message goes to them.';\nconst unsure = Array.isArray(apps) ? '' : ' I could not check whether the application was rejected, so check that first.';\nconst patch = { Id: row.Id };\nlet result;\nif (action === 'edit') {\n  const text = String(req.text || '').replace(/\\r/g, '').trim();\n  if (old) return stop('Nothing changed: a message to ' + who + ' is already recorded as sent, so the draft was left alone.');\n  if (text.length < 40 || text.length > 1500) return stop('Nothing changed: text must be the complete new message, 40 to 1500 characters.');\n  if (/[\\u2013\\u2014]/.test(text)) return stop('Nothing changed: the message has a long dash. Rewrite it without one and call edit again.');\n  if (/CLIENT_NAME_1|CLIENT_NAME_2/i.test(text)) return stop('Nothing changed: the message names a client. Take the name out and call edit again.');\n  patch['First message'] = text;\n  draft = text;\n  result = 'The new message for ' + who + ' is saved' + (rejected ? '. ' + noMessage : ' and is in its own bubble.' + unsure);\n}\nif (action === 'show') result = rejected ? who + ': ' + noMessage : draft ? 'The saved message for ' + who + ' is in its own bubble.' + unsure : 'No first message is saved for ' + who + '.';\nif (action === 'accepted') {\n  if (row.Status !== 'Accepted') patch.Status = 'Accepted';\n  if (!row['Accepted on']) patch['Accepted on'] = today;\n  result = who + ' is marked as accepted. ' + (old ? 'Something was already sent to them, see Messages.' : rejected ? noMessage : draft ? 'The message to send is in its own bubble.' + unsure : 'No first message is saved for them.');\n}\nif (action === 'sent') {\n  if (row.Status !== 'Accepted') patch.Status = 'Accepted';\n  if (!row['Accepted on']) patch['Accepted on'] = today;\n  if (old) result = who + ' already has a message on record, so nothing was added to it.';\n  else { patch.Messages = 'Sent ' + today + ':\\n\\n' + (draft || '(text not saved)'); result = 'Saved: the first message to ' + who + ' was sent on ' + today + '.'; }\n}\nconst bubble = !!draft && !rejected && (action === 'show' || action === 'edit' || (action === 'accepted' && !old));\nreturn [{ json: { write: Object.keys(patch).length > 1, patch, bubble, draft, result } }];"
+    "jsCode": "// Only Status, Accepted on, Messages and First message are ever written in the table.\n// approve, rewrite and cancel write a file for Claude Code, which does the sending on LinkedIn.\nconst req = $('When called by the agent').first().json;\nconst row = $('Read Connection').first().json || {};\nconst apps = $('Read Applications').first().json.list;\nconst waiting = $('Read Waiting').first().json.list;\nconst action = String(req.action || '').toLowerCase().trim();\nconst plain = s => String(s || '').normalize('NFD').replace(/[^a-zA-Z ]/g, '').toLowerCase().split(' ').filter(w => w.length > 1);\nconst stop = result => [{ json: { write: false, bubble: false, file: false, result } }];\nconst actions = ['accepted', 'sent', 'show', 'edit', 'approve', 'rewrite', 'cancel'];\nif (!actions.includes(action)) return stop('Nothing changed: action must be one of ' + actions.join(', ') + '.');\nif (!row.Id || Number(row.Id) !== Number(req.id)) return stop('Nothing changed: no connection has this Id. Look it up in read_connections first.');\nconst has = plain(row.Name);\nif (!plain(req.name).some(w => has.includes(w))) return stop('Nothing changed: Id ' + row.Id + ' is ' + row.Name + ', not ' + req.name + '. Look it up again.');\nconst now = new Date(Date.now() + 36e5).toISOString();\nconst today = now.slice(0, 10);\nlet draft = String(row['First message'] || '').trim();\nconst old = String(row.Messages || '').trim();\nconst who = row.Name + ' (' + (row.Company || '') + ')';\n// Rejected there, with nothing else still open: he does not want to write to them.\nconst isRejected = company => {\n  const key = String(company || '').toLowerCase().split(/[ ,(]/)[0];\n  const mine = (Array.isArray(apps) ? apps : []).filter(a => key && String(a.Company || '').toLowerCase().includes(key));\n  return mine.length > 0 && mine.every(a => a.Status === 'Rejected');\n};\nconst rejected = isRejected(row.Company);\nconst noMessage = 'The application there was rejected, so no message goes to them.';\nconst unsure = Array.isArray(apps) ? '' : ' I could not check whether the application was rejected, so check that first.';\nconst store = $getWorkflowStaticData('global');\nstore.handled = store.handled || {}; // Id -> the draft he already said Good or Rewrite to\nconst wasHandled = !!store.handled[row.Id];\nconst patch = { Id: row.Id };\nlet result, say = '', file = null;\nif (action === 'edit') {\n  const text = String(req.text || '').replace(/\\r/g, '').trim();\n  if (old) return stop('Nothing changed: a message to ' + who + ' is already recorded as sent, so the draft was left alone.');\n  if (text.length < 40 || text.length > 1500) return stop('Nothing changed: text must be the complete new message, 40 to 1500 characters.');\n  if (/[\\u2013\\u2014]/.test(text)) return stop('Nothing changed: the message has a long dash. Rewrite it without one and call edit again.');\n  if (/CLIENT_NAME_1|CLIENT_NAME_2/i.test(text)) return stop('Nothing changed: the message names a client. Take the name out and call edit again.');\n  patch['First message'] = text;\n  draft = text;\n  delete store.handled[row.Id];\n  result = 'The new message for ' + who + ' is saved' + (rejected ? '. ' + noMessage : ' and is in its own bubble. It needs his Good before it is sent.' + unsure);\n}\nif (action === 'show') result = rejected ? who + ': ' + noMessage : draft ? 'The saved message for ' + who + ' is in its own bubble.' + unsure : 'No first message is saved for ' + who + '.';\nif (action === 'accepted') {\n  if (row.Status !== 'Accepted') patch.Status = 'Accepted';\n  if (!row['Accepted on']) patch['Accepted on'] = today;\n  result = who + ' is marked as accepted. ' + (old ? 'Something was already sent to them, see Messages.' : rejected ? noMessage : draft ? 'The message to send is in its own bubble, with the Good and Rewrite buttons.' + unsure : 'No first message is saved for them.');\n}\nif (action === 'sent') {\n  if (row.Status !== 'Accepted') patch.Status = 'Accepted';\n  if (!row['Accepted on']) patch['Accepted on'] = today;\n  if (old) result = who + ' already has a message on record, so nothing was added to it.';\n  else {\n    patch.Messages = 'Sent ' + today + ':\\n\\n' + (draft || '(text not saved)');\n    delete store.handled[row.Id];\n    say = 'Sent to ' + who + ' and saved.';\n    result = 'Saved: the first message to ' + who + ' was sent on ' + today + '. He was told in a bubble.';\n  }\n}\nif (['approve', 'rewrite', 'cancel'].includes(action)) {\n  if (old) return stop('Nothing changed: a message to ' + who + ' is already recorded as sent.');\n  if (rejected) return stop(who + ': ' + noMessage);\n  if (action !== 'cancel' && row.Status !== 'Accepted') return stop('Nothing changed: ' + who + ' has not accepted yet. If he says they did, call accepted first.');\n  if (!draft && action !== 'cancel') return stop('Nothing changed: no first message is saved for ' + who + '.');\n  file = { id: row.Id, name: row.Name, company: row.Company || '', profile: row.Profile || '', action, text: draft, note: String(req.text || '').slice(0, 500), at: now.slice(0, 16) + ' Tunis' };\n  store.handled[row.Id] = draft;\n  say = action === 'approve' ? 'OK, Claude Code sends it to ' + who + '. If the laptop is off, it goes out next time it is on.'\n    : action === 'rewrite' ? 'OK, Claude Code rewrites the one for ' + who + '. You can also tell me here what to change.'\n    : 'Stopped: nothing goes to ' + who + ', unless it already went out.';\n  result = 'Done, and he was told in a bubble: ' + say;\n}\n// Bubbles: what is said, then a draft with its two buttons.\nconst withButtons = (text, id, name) => ({ text, markup: 'replyKeyboard', good: 'Good ' + id + ' ' + name, rewrite: 'Rewrite ' + id + ' ' + name });\nconst bubbles = [];\nif (say) {\n  // Show the next one that waits for his answer. 81 is someone I decided not to write to.\n  const next = (Array.isArray(waiting) ? waiting : [])\n    .filter(w => Number(w.Id) !== Number(row.Id) && Number(w.Id) !== 81 && String(w['First message'] || '').trim() && !isRejected(w.Company) && store.handled[w.Id] !== String(w['First message']).trim())\n    .sort((a, b) => a.Id - b.Id);\n  const claudeSentIt = action === 'sent' && wasHandled; // he may be reading another one, leave his buttons alone\n  bubbles.push({ text: say, markup: next.length || claudeSentIt ? 'none' : 'replyKeyboardRemove' });\n  if (next.length && !claudeSentIt) {\n    bubbles.push(withButtons(String(next[0]['First message']).trim(), next[0].Id, next[0].Name));\n    result += ' The next message waiting for his answer, for ' + next[0].Name + ' (' + next[0].Company + '), was sent too. ' + next.length + ' still waiting.';\n  }\n} else if (draft && !rejected && (action === 'show' || action === 'edit' || (action === 'accepted' && !old))) {\n  const canSend = !old && (row.Status === 'Accepted' || patch.Status === 'Accepted');\n  bubbles.push(canSend ? withButtons(draft, row.Id, row.Name) : { text: draft, markup: 'none' });\n}\nreturn [{ json: { write: Object.keys(patch).length > 1, patch, bubble: bubbles.length > 0, bubbles, result, file: !!file, approval: file } }];"
    }
   },
   {
@@ -135,7 +138,7 @@
    "type": "n8n-nodes-base.if",
    "typeVersion": 2.2,
    "position": [
-    1120,
+    1792,
     80
    ],
    "parameters": {
@@ -165,18 +168,41 @@
    "type": "n8n-nodes-base.telegram",
    "typeVersion": 1.2,
    "position": [
-    1344,
+    2240,
     0
    ],
    "parameters": {
     "resource": "message",
     "operation": "sendMessage",
     "chatId": "YOUR_TELEGRAM_CHAT_ID",
-    "text": "={{ $('Plan Update').first().json.draft.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+    "text": "={{ $json.text }}",
     "additionalFields": {
      "appendAttribution": false,
      "parse_mode": "HTML",
      "disable_web_page_preview": true
+    },
+    "replyMarkup": "={{ $json.markup }}",
+    "replyKeyboard": {
+     "rows": [
+      {
+       "row": {
+        "buttons": [
+         {
+          "text": "={{ $json.good }}"
+         },
+         {
+          "text": "={{ $json.rewrite }}"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "replyKeyboardOptions": {
+     "resize_keyboard": true
+    },
+    "replyKeyboardRemove": {
+     "remove_keyboard": true
     }
    },
    "credentials": {
@@ -185,7 +211,8 @@
      "name": "Telegram account"
     }
    },
-   "onError": "continueRegularOutput"
+   "onError": "continueRegularOutput",
+   "webhookId": "832ac7d4-503d-412e-86a3-380b36ab3874"
   },
   {
    "id": "d399def0-fbe3-439c-bbb9-9aa4b5d5d3aa",
@@ -193,11 +220,11 @@
    "type": "n8n-nodes-base.code",
    "typeVersion": 2,
    "position": [
-    1568,
+    2464,
     80
    ],
    "parameters": {
-    "jsCode": "const p = $('Plan Update').first().json;\nlet failed = false;\ntry { failed = p.bubble && !$('Send Message Bubble').first().json.ok; } catch (e) { failed = p.bubble; }\nreturn [{ json: failed ? { result: p.result + ' But the bubble could not be sent: give him the draft below word for word.', draft: p.draft } : { result: p.result } }];"
+    "jsCode": "const p = $('Plan Update').first().json;\nconst q = $('When called by the agent').first().json;\nif (String(q.action).toLowerCase().trim() === 'show') {\n  // Shown again (for example after a tap by mistake): it waits for his answer again.\n  const store = $getWorkflowStaticData('global');\n  if (store.handled) delete store.handled[q.id];\n}\nif (p.file) {\n  let saved = false;\n  // Output 0 is the normal one. Without the number n8n reads the error output, which is wired to this node.\n  try { saved = $('Write Approval').all(0).length > 0; } catch (e) {}\n  if (!saved) return [{ json: { result: 'This did NOT reach Claude Code, the file could not be saved. Tell him nothing will be sent, and to try again.' } }];\n}\nlet failed = false;\ntry { failed = p.bubble && !$('Send Message Bubble').all().every(i => i.json.ok); } catch (e) { failed = p.bubble; }\nreturn [{ json: failed ? { result: p.result + ' But a bubble could not be sent: give him these texts word for word.', texts: p.bubbles.map(b => b.text) } : { result: p.result } }];"
    }
   },
   {
@@ -226,6 +253,106 @@
    },
    "onError": "continueRegularOutput",
    "alwaysOutputData": true
+  },
+  {
+   "id": "8419eb73-e295-4385-84d7-777f9f616b46",
+   "name": "Read Waiting",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.4,
+   "position": [
+    448,
+    240
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "http://nocodb:8080/api/v2/tables/mc939b3nfs1g69u/records?where=(Status,eq,Accepted)~and(Messages,blank)&fields=Id,Name,Company,First%20message&limit=200",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "options": {
+     "timeout": 20000
+    }
+   },
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "ql1rF4ugeZffBoeo",
+     "name": "Header Auth account"
+    }
+   },
+   "onError": "continueRegularOutput",
+   "alwaysOutputData": true
+  },
+  {
+   "id": "37a4534c-bc31-4725-b672-7f2f32de44b8",
+   "name": "For Claude Code?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1120,
+    240
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $('Plan Update').first().json.file }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "id": "8204e373-b2cf-49de-b422-212cbb0699c4",
+   "name": "Make Approval File",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1344,
+    240
+   ],
+   "parameters": {
+    "jsCode": "const a = $('Plan Update').first().json.approval;\nreturn [{ json: { id: Number(a.id) }, binary: { data: { data: Buffer.from(JSON.stringify(a), 'utf8').toString('base64'), mimeType: 'application/json', fileName: Number(a.id) + '.json' } } }];"
+   }
+  },
+  {
+   "id": "12ae45be-2219-4bba-a77b-9a5042260905",
+   "name": "Write Approval",
+   "type": "n8n-nodes-base.readWriteFile",
+   "typeVersion": 1.1,
+   "position": [
+    1568,
+    240
+   ],
+   "parameters": {
+    "operation": "write",
+    "fileName": "=/home/node/.n8n-files/approvals/{{ $json.id }}.json",
+    "dataPropertyName": "data",
+    "options": {}
+   },
+   "onError": "continueErrorOutput"
+  },
+  {
+   "id": "3c93eee5-295f-4ba8-ba5f-e1e1cef9da38",
+   "name": "Bubbles",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2016,
+    0
+   ],
+   "parameters": {
+    "jsCode": "const safe = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn $('Plan Update').first().json.bubbles.map(b => ({ json: { ...b, text: safe(b.text), good: b.good || '-', rewrite: b.rewrite || '-' } }));"
+   }
   }
  ],
  "connections": {
@@ -262,18 +389,7 @@
     ],
     [
      {
-      "node": "Message to show?",
-      "type": "main",
-      "index": 0
-     }
-    ]
-   ]
-  },
-  "Save Connection": {
-   "main": [
-    [
-     {
-      "node": "Message to show?",
+      "node": "For Claude Code?",
       "type": "main",
       "index": 0
      }
@@ -284,7 +400,7 @@
    "main": [
     [
      {
-      "node": "Send Message Bubble",
+      "node": "Bubbles",
       "type": "main",
       "index": 0
      }
@@ -324,7 +440,87 @@
    "main": [
     [
      {
+      "node": "Read Waiting",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read Waiting": {
+   "main": [
+    [
+     {
       "node": "Plan Update",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Save Connection": {
+   "main": [
+    [
+     {
+      "node": "For Claude Code?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "For Claude Code?": {
+   "main": [
+    [
+     {
+      "node": "Make Approval File",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Message to show?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Make Approval File": {
+   "main": [
+    [
+     {
+      "node": "Write Approval",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Write Approval": {
+   "main": [
+    [
+     {
+      "node": "Message to show?",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Bubbles": {
+   "main": [
+    [
+     {
+      "node": "Send Message Bubble",
       "type": "main",
       "index": 0
      }
