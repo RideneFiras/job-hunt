@@ -24,7 +24,7 @@ These are the standing rules for this job search. They were set by me while runn
 ## Writing style
 - Direct. Who I am, what I build, why it fits. No flattery, no "I came across" / "I noticed" / "resonates".
 - No em dashes. No buzzwords (the drafter rejects them automatically).
-- First message after someone accepts: thank them, name the role, one or two true sentences about relevant work, a portfolio link, a concrete next step (a call). Assume they own the role; don't ask if they are the right person. Don't lead with relocation.
+- First message after someone accepts: thank them, name the role, one or two true sentences about relevant work, a portfolio link. End directly: no pretended curiosity, and no call request unless the match is really strong. Assume they own the role; don't ask if they are the right person. Don't lead with relocation.
 
 ## Mail sorting
 - Missing an interview is the worst outcome. When in doubt, keep the email in the inbox.
