@@ -12,6 +12,7 @@ These are the standing rules for this job search. They were set by me while runn
 - Emails are scheduled, not fired off immediately, and respect the daily cap (5, 8, 12, 15 a week apart), a 6 minute gap and one contact per domain.
 - Greeting: a first name only when the address is personal; for shared inboxes (hello@, careers@) use "Hi {Company} team,".
 - Messages to people (LinkedIn messages, replies) need my OK before they go out.
+- Before a first message, open the chat. If there is already a message in it, stop and ask me, even if I said OK.
 
 ## Applying in the browser
 - One listing at a time. Read the description before doing anything.
