@@ -39,9 +39,9 @@ details[open] .chev{transform:rotate(90deg)}
  #nav{order:3;width:100%;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;padding-bottom:.35rem}
  #nav .nav-link{white-space:nowrap}
  #rangeBox>span{display:none}
- #fApps,#fMail,#fOpps,#fOppSrc{max-width:100%;overflow-x:auto;scrollbar-width:none}
+ #fApps,#fTn,#fMail,#fOpps,#fOppSrc{max-width:100%;overflow-x:auto;scrollbar-width:none}
  #qOppsBox{width:100%!important}
- #fApps .btn,#fMail .btn,#fOpps .btn,#fOppSrc .btn{flex:0 0 auto}
+ #fApps .btn,#fTn .btn,#fMail .btn,#fOpps .btn,#fOppSrc .btn{flex:0 0 auto}
  #v-overview .card-header .card-actions.small{display:none}
 }
 #qOppsBox{width:220px}
@@ -59,7 +59,7 @@ details[open] .chev{transform:rotate(90deg)}
 .plan-body{min-width:0;flex:1 1 auto;overflow-wrap:anywhere}
 .plan-when{flex:0 0 auto;text-align:right}
 .empty-note{color:var(--tblr-secondary);font-size:.85rem;padding:.75rem 1rem}
-body.blur :is(#tApps,#tConns,#tMail,#tOut,#dayBody) td:not(.text-end):not(:has(.badge)):not(:has(a[href^='#day'])),body.blur #tApps .answers,body.blur #oppList .opp-mine,body.blur #oppList .fw-bold>a,body.blur :is(.plan-t,.plan-x),body.blur .todo-item .fw-medium,body.blur .todo-item .text-truncate{filter:blur(11px)}
+body.blur :is(#tApps,#tTn,#tTnOut,#tTnConns,#tConns,#tMail,#tOut,#dayBody) td:not(.text-end):not(:has(.badge)):not(:has(a[href^='#day'])),body.blur :is(#tApps,#tTn) .answers,body.blur #oppList .opp-mine,body.blur #oppList .fw-bold>a,body.blur :is(.plan-t,.plan-x),body.blur .todo-item .fw-medium,body.blur .todo-item .text-truncate{filter:blur(11px)}
 </style>
 </head>
 <body data-bs-theme="dark">
@@ -72,6 +72,7 @@ body.blur :is(#tApps,#tConns,#tMail,#tOut,#dayBody) td:not(.text-end):not(:has(.
    <li class="nav-item"><a class="nav-link" href="#overview"><i class="ti ti-layout-dashboard me-1"></i>Overview</a></li>
    <li class="nav-item"><a class="nav-link" href="#day"><i class="ti ti-calendar-event me-1"></i>Day</a></li>
    <li class="nav-item"><a class="nav-link" href="#linkedin"><i class="ti ti-brand-linkedin me-1"></i>LinkedIn</a></li>
+   <li class="nav-item"><a class="nav-link" href="#tunisia"><i class="ti ti-map-pin me-1"></i>Tunisia</a></li>
    <li class="nav-item"><a class="nav-link" href="#programs"><i class="ti ti-rocket me-1"></i>Opportunities</a></li>
    <li class="nav-item"><a class="nav-link" href="#hackathon"><i class="ti ti-flag me-1"></i>Hackathon</a></li>
    <li class="nav-item"><a class="nav-link" href="#email"><i class="ti ti-mail-forward me-1"></i>Cold email</a></li>
@@ -126,6 +127,18 @@ body.blur :is(#tApps,#tConns,#tMail,#tOut,#dayBody) td:not(.text-end):not(:has(.
    <div class="table-responsive" style="max-height:560px"><table class="table table-vcenter card-table table-sm" id="tApps"></table></div></div></div>
   <div class="col-lg-5"><div class="card"><div class="card-header"><h3 class="card-title">Applications by city</h3></div><div class="card-body"><div id="cCity" style="height:300px"></div></div></div></div>
   <div class="col-lg-7"><div class="card"><div class="card-header"><h3 class="card-title">Connection requests</h3></div><div class="table-responsive" style="max-height:360px"><table class="table table-vcenter card-table table-sm" id="tConns"></table></div></div></div>
+ </div>
+</section>
+
+<section class="view" id="v-tunisia">
+ <div class="d-flex align-items-center mb-3"><div><div class="page-pretitle">Jobs in Greater Tunis</div><h2 class="page-title mb-0">Tunisia</h2></div></div>
+ <div class="card mb-3"><div class="mini" id="tnNums"></div></div>
+ <div class="row row-cards">
+  <div class="col-12"><div class="card"><div class="card-header flex-wrap gap-2"><h3 class="card-title me-auto">Applications <span class="badge bg-secondary-lt ms-1" id="tnN"></span></h3>
+   <div class="btn-group" id="fTn"><button class="btn btn-sm active" data-f="">All</button><button class="btn btn-sm" data-f="Sent">Applied</button><button class="btn btn-sm" data-f="Needs Firas">Needs you</button><button class="btn btn-sm" data-f="Skipped">Skipped</button></div></div>
+   <div class="table-responsive" style="max-height:560px"><table class="table table-vcenter card-table table-sm" id="tTn"></table></div></div></div>
+  <div class="col-lg-7"><div class="card"><div class="card-header"><h3 class="card-title">Emails</h3></div><div class="table-responsive"><table class="table table-vcenter card-table table-sm" id="tTnOut"></table></div></div></div>
+  <div class="col-lg-5"><div class="card"><div class="card-header"><h3 class="card-title">Connection requests</h3></div><div class="table-responsive"><table class="table table-vcenter card-table table-sm" id="tTnConns"></table></div></div></div>
  </div>
 </section>
 
@@ -332,10 +345,26 @@ function renderLinkedIn(){var s=S(),days=daysBack(RANGE);
  document.querySelectorAll('#fApps button').forEach(function(b){b.classList.toggle('active',b.dataset.f===APPF)});drawApps();
  document.getElementById('tConns').innerHTML='<thead><tr><th>Sent</th><th>Name</th><th>Company</th><th>Title</th><th>Status</th></tr></thead><tbody>'+(s.conns.length?s.conns.slice().sort(function(a,b){return(b.d||'').localeCompare(a.d||'')}).map(function(c){return '<tr><td>'+dayLink(c.d)+'</td><td>'+link(c.profile,c.name)+'</td><td class="fw-bold">'+esc(c.company)+'</td><td class="text-secondary trunc" title="'+esc(c.title)+'">'+esc(c.title)+'</td><td>'+connBadge(c)+'</td></tr>'}).join(''):empty(5,'No connection requests yet.'))+'</tbody>';
 }
+function appRow(a){return '<tr><td>'+dayLink(a.d)+'</td><td class="fw-bold">'+esc(a.company)+'</td><td>'+link(a.link,a.role)+'</td><td class="text-secondary">'+esc(a.loc)+'</td><td>'+badge(a.status==='Sent'?'Applied':a.status==='Needs Firas'?'Needs you':a.status,STATUS[a.status]||K.skip)+(a.status!=='Skipped'&&messaged(a.company)?' <span class="text-secondary small text-nowrap"><i class="ti ti-brand-linkedin"></i> messaged</span>':'')+'</td><td class="trunc text-secondary" title="'+esc(a.notes)+'">'+(a.reason?'<span class="text-reset">'+esc(a.reason)+'</span> · ':'')+esc(a.notes)+(a.answers?'<details class="mt-1"><summary class="text-primary"><i class="ti ti-chevron-right chev me-1"></i>What was written</summary><div class="answers">'+esc(a.answers)+'</div></details>':'')+'</td></tr>'}
 function drawApps(){if(!D)return;var q=(document.getElementById('qApps').value||'').toLowerCase();
  var rows=D.apps.filter(function(a){return(!APPF||(APPF==='Sent'?/Sent|Interview|Rejected|Offer/.test(a.status):a.status===APPF))&&(!q||(a.company+' '+a.role+' '+a.loc).toLowerCase().indexOf(q)>=0)}).sort(function(a,b){return(b.d||'').localeCompare(a.d||'')||b.id-a.id});
  document.getElementById('appsN').textContent=rows.length;
- document.getElementById('tApps').innerHTML='<thead><tr><th>Date</th><th>Company</th><th>Role</th><th>Location</th><th>Status</th><th>Reason or notes</th></tr></thead><tbody>'+(rows.length?rows.map(function(a){return '<tr><td>'+dayLink(a.d)+'</td><td class="fw-bold">'+esc(a.company)+'</td><td>'+link(a.link,a.role)+'</td><td class="text-secondary">'+esc(a.loc)+'</td><td>'+badge(a.status==='Sent'?'Applied':a.status==='Needs Firas'?'Needs you':a.status,STATUS[a.status]||K.skip)+(a.status!=='Skipped'&&messaged(a.company)?' <span class="text-secondary small text-nowrap"><i class="ti ti-brand-linkedin"></i> messaged</span>':'')+'</td><td class="trunc text-secondary" title="'+esc(a.notes)+'">'+(a.reason?'<span class="text-reset">'+esc(a.reason)+'</span> · ':'')+esc(a.notes)+(a.answers?'<details class="mt-1"><summary class="text-primary"><i class="ti ti-chevron-right chev me-1"></i>What was written</summary><div class="answers">'+esc(a.answers)+'</div></details>':'')+'</td></tr>'}).join(''):empty(6,'No listings match.'))+'</tbody>'}
+ document.getElementById('tApps').innerHTML='<thead><tr><th>Date</th><th>Company</th><th>Role</th><th>Location</th><th>Status</th><th>Reason or notes</th></tr></thead><tbody>'+(rows.length?rows.map(appRow).join(''):empty(6,'No listings match.'))+'</tbody>'}
+
+// ---------------- Tunisia ----------------
+var TNF='',TNRE=/tunis|ariana|la marsa|ben arous/i;
+function renderTunisia(){var A=D.apps.filter(function(a){return TNRE.test(a.loc||'')}),done=/Sent|Interview|Rejected|Offer/,
+ cos=D.companies.filter(function(c){return TNRE.test(c.loc||'')}).map(function(c){return c.name}),known=cos.concat(A.map(function(a){return a.company})),
+ mails=D.outreach.filter(function(o){return cos.some(function(n){return coKey(n)===coKey(o.company)})}),
+ conns=D.conns.filter(function(c){return known.some(function(n){return coKey(n)===coKey(c.company)})&&TNRE.test(c.why||'')}),
+ n=function(st){return A.filter(function(a){return a.status===st}).length};
+ document.getElementById('tnNums').innerHTML=[['Applied',A.filter(function(a){return done.test(a.status)}).length],['Needs you',n('Needs Firas')],['Interviews',n('Interview')],['Rejected',n('Rejected')],['Emails queued',mails.filter(function(o){return o.status==='Queued'}).length],['Connection requests',conns.length]].map(function(x){return '<div><div class="v">'+x[1]+'</div><div class="text-secondary small">'+x[0]+'</div></div>'}).join('');
+ document.querySelectorAll('#fTn button').forEach(function(b){b.classList.toggle('active',b.dataset.f===TNF)});
+ var rows=A.filter(function(a){return !TNF||(TNF==='Sent'?done.test(a.status):a.status===TNF)}).sort(function(a,b){return(b.d||'').localeCompare(a.d||'')||b.id-a.id});
+ document.getElementById('tnN').textContent=rows.length;
+ document.getElementById('tTn').innerHTML='<thead><tr><th>Date</th><th>Company</th><th>Role</th><th>Location</th><th>Status</th><th>Reason or notes</th></tr></thead><tbody>'+(rows.length?rows.map(appRow).join(''):empty(6,'Nothing here.'))+'</tbody>';
+ document.getElementById('tTnOut').innerHTML='<thead><tr><th>Goes out</th><th>Company</th><th>Subject</th><th>Status</th></tr></thead><tbody>'+(mails.length?mails.sort(function(a,b){return(a.sent||a.sched||'').localeCompare(b.sent||b.sched||'')}).map(function(o){return '<tr><td>'+dayLink(o.sent||o.sched)+'</td><td class="fw-bold">'+esc(o.company)+'</td><td class="text-secondary">'+esc(o.subject)+'</td><td>'+badge(o.status,o.status==='Bounced'?K.rejected:K.cold)+'</td></tr>'}).join(''):empty(4,'No emails yet.'))+'</tbody>';
+ document.getElementById('tTnConns').innerHTML='<thead><tr><th>Sent</th><th>Name</th><th>Company</th><th>Status</th></tr></thead><tbody>'+(conns.length?conns.map(function(c){return '<tr><td>'+dayLink(c.d)+'</td><td>'+link(c.profile,c.name)+'<div class="text-secondary small">'+esc(c.title)+'</div></td><td class="fw-bold">'+esc(c.company)+'</td><td>'+connBadge(c)+'</td></tr>'}).join(''):empty(4,'No requests yet.'))+'</tbody>'}
 
 // ---------------- Opportunities ----------------
 var OPPF='',OPPSRC='';
@@ -434,12 +463,13 @@ function renderAutomation(){var s=S();
 function route(){if(!D)return;var h=(location.hash||'#overview').slice(1).split('/'),v=h[0]||'overview';if(!document.getElementById('v-'+v))v='overview';
  document.querySelectorAll('.view').forEach(function(s){s.classList.toggle('active',s.id==='v-'+v)});
  document.querySelectorAll('#nav .nav-link').forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+v);if(a.classList.contains('active')){var n=document.getElementById('nav');n.scrollLeft=a.offsetLeft-n.offsetLeft-40}});
- document.getElementById('rangeBox').style.visibility=(v==='day'||v==='automation'||v==='programs'||v==='hackathon')?'hidden':'visible';
- if(v==='overview'){renderPlanTeaser();renderOverview()}else if(v==='day')renderDay(h[1]||DAY||lastActive());else if(v==='linkedin'){if(h[1]!==undefined)APPF=decodeURIComponent(h[1]);renderLinkedIn()}else if(v==='programs'){OPPF=h[1]||'';renderPrograms()}else if(v==='hackathon')renderPlan();else if(v==='email')renderEmail();
+ document.getElementById('rangeBox').style.visibility=(v==='day'||v==='automation'||v==='tunisia'||v==='programs'||v==='hackathon')?'hidden':'visible';
+ if(v==='overview'){renderPlanTeaser();renderOverview()}else if(v==='day')renderDay(h[1]||DAY||lastActive());else if(v==='linkedin'){if(h[1]!==undefined)APPF=decodeURIComponent(h[1]);renderLinkedIn()}else if(v==='tunisia'){TNF=decodeURIComponent(h[1]||'');renderTunisia()}else if(v==='programs'){OPPF=h[1]||'';renderPrograms()}else if(v==='hackathon')renderPlan();else if(v==='email')renderEmail();
  else if(v==='inbox'){MAILF=h[1]||'';renderInbox()}else renderAutomation()}
 window.addEventListener('hashchange',function(){route();if(location.hash==='#needs')document.getElementById('todo').closest('.card').scrollIntoView({block:'center'});else window.scrollTo(0,0)});
 document.getElementById('range').onclick=function(e){var b=e.target.closest('button');if(!b)return;RANGE=+b.dataset.d;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('active',x===b)});route()};
 document.getElementById('fApps').onclick=function(e){var b=e.target.closest('button');if(!b)return;APPF=b.dataset.f;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('active',x===b)});drawApps()};
+document.getElementById('fTn').onclick=function(e){var b=e.target.closest('button');if(!b)return;location.hash='#tunisia'+(b.dataset.f?'/'+b.dataset.f:'')};
 document.getElementById('fMail').onclick=function(e){var b=e.target.closest('button');if(!b)return;location.hash='#inbox'+(b.dataset.f?'/'+b.dataset.f:'')};
 document.getElementById('dayPrev').onclick=function(){openDay(shift(DAY||today(),-1))};
 document.getElementById('dayNext').onclick=function(){openDay(shift(DAY||today(),1))};
